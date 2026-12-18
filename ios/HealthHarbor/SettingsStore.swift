@@ -1,10 +1,12 @@
 import Foundation
+import HarborCore
 import Security
 
-/// Receiver address in UserDefaults, token in the Keychain. Neither holds health data.
+/// Receiver address and selected types in UserDefaults, token in the Keychain. None of it is health data.
 struct SettingsStore: Sendable {
     private static let urlKey = "receiverURL"
     private static let lastSuccessKey = "lastSuccess"
+    private static let selectionKey = "selectedTypes"
     private static let service = "health-harbor.receiver-token"
 
     var receiverURL: String {
@@ -15,6 +17,12 @@ struct SettingsStore: Sendable {
     var lastSuccess: Date? {
         get { UserDefaults.standard.object(forKey: Self.lastSuccessKey) as? Date }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: Self.lastSuccessKey) }
+    }
+
+    /// Ids of the catalog types to read. Until the user chooses, the default four.
+    var selectedTypeIDs: Set<String> {
+        get { (UserDefaults.standard.stringArray(forKey: Self.selectionKey)).map(Set.init) ?? Catalog.shared.defaultSelection }
+        nonmutating set { UserDefaults.standard.set(newValue.sorted(), forKey: Self.selectionKey) }
     }
 
     /// The base address, accepted only as http or https with a host.

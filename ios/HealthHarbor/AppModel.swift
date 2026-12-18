@@ -1,9 +1,10 @@
 import BackgroundTasks
 import Foundation
 import HarborCore
+import HarborHealthKit
 import Observation
 
-/// State of the single screen and the place where a sync run is started.
+/// State of the screens and the place where a sync run is started.
 @MainActor
 @Observable
 final class AppModel {
@@ -11,7 +12,9 @@ final class AppModel {
     /// A foreground run is skipped when the last one was more recent than this.
     private static let foregroundInterval: TimeInterval = 15 * 60
 
-    private(set) var access: [TrackedType: TypeAccess] = [:]
+    let catalog = Catalog.shared
+    private(set) var selection: Set<String>
+    private(set) var access: [String: TypeAccess] = [:]
     private(set) var needsPermissionRequest = false
     private(set) var healthAvailable = true
     private(set) var lastSuccess: Date?
@@ -20,14 +23,19 @@ final class AppModel {
     private(set) var isSending = false
     private(set) var isConfigured = false
 
-    private let health = HealthKitSource()
+    private let health: HealthKitSource
     private let settings = SettingsStore()
     private let engine: SyncEngine
-    private var asked: [TrackedType: Bool] = [:]
+    private var asked: [String: Bool] = [:]
     private var lastAttempt = Date.distantPast
 
+    var selectedTypes: [CatalogType] { catalog.types(selected: selection) }
+
     init() {
+        let settings = settings
+        health = HealthKitSource { settings.selectedTypeIDs }
         engine = SyncEngine(source: health, transport: ReceiverTransport(settings: settings), queueFile: Self.queueFile())
+        selection = settings.selectedTypeIDs.intersection(Catalog.shared.allIDs)
         lastSuccess = settings.lastSuccess
         isConfigured = settings.isConfigured
     }
@@ -50,10 +58,21 @@ final class AppModel {
         }
     }
 
-    /// Shows the Apple Health sheet once, for all four types together.
+    /// Changes which types are read. Nothing is asked of Apple Health until the user taps the allow button.
+    func setSelection(_ ids: Set<String>) {
+        selection = ids.intersection(catalog.allIDs)
+        settings.selectedTypeIDs = selection
+        access = access.filter { selection.contains($0.key) }
+    }
+
+    func selectionChanged() async {
+        await refreshPermissionState()
+    }
+
+    /// Shows the Apple Health sheet for the selected types that were not asked about yet.
     func requestAccess() async {
         do {
-            try await health.requestAccess()
+            try await health.requestAccess(for: selectedTypes)
         } catch {
             lastMessage = "Apple Health: \(error.localizedDescription)"
         }
@@ -93,8 +112,8 @@ final class AppModel {
         guard !report.skipped else { return }
         waitingDays = report.waiting
         if report.readError == nil {
-            for type in TrackedType.allCases {
-                access[type] = .resolve(asked: asked[type] ?? false, daysWithData: TypeAccess.daysWithData(type, in: report.collected))
+            for type in selectedTypes {
+                access[type.id] = .resolve(asked: asked[type.id] ?? false, daysWithData: TypeAccess.daysWithData(type, in: report.collected))
             }
         }
         if report.sent > 0 {
@@ -105,9 +124,13 @@ final class AppModel {
         if let error = report.sendError {
             lastMessage = "Not sent, \(report.waiting) day(s) waiting: \(error)"
         } else if let error = report.readError {
-            lastMessage = needsPermissionRequest ? "Allow reading in Apple Health first." : "Could not read Apple Health: \(error)"
+            lastMessage = "Could not read Apple Health: \(error)"
         } else if report.sent > 0 {
             lastMessage = "Sent \(report.sent) day(s)."
+        } else if selection.isEmpty {
+            lastMessage = "No data types are selected."
+        } else if needsPermissionRequest {
+            lastMessage = "Allow reading in Apple Health first."
         } else {
             lastMessage = "Nothing to send: Apple Health returned no data for the last 7 days."
         }
@@ -116,12 +139,12 @@ final class AppModel {
     private func refreshPermissionState() async {
         healthAvailable = health.isAvailable
         guard healthAvailable else { return }
-        for type in TrackedType.allCases {
-            asked[type] = await health.wasAsked(type)
+        for type in selectedTypes {
+            asked[type.id] = await health.wasAsked(type)
         }
-        needsPermissionRequest = asked.values.contains(false)
-        for type in TrackedType.allCases where asked[type] == false || access[type] == nil {
-            access[type] = .resolve(asked: asked[type] ?? false, daysWithData: nil)
+        needsPermissionRequest = selectedTypes.contains { asked[$0.id] == false }
+        for type in selectedTypes where asked[type.id] == false || access[type.id] == nil {
+            access[type.id] = .resolve(asked: asked[type.id] ?? false, daysWithData: nil)
         }
     }
 }

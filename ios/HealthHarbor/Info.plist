@@ -32,7 +32,7 @@
 		<true/>
 	</dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Health Harbor reads sleep, resting heart rate, heart rate variability and steps, and sends daily totals only to the receiver address you enter.</string>
+	<string>Health Harbor reads the Health data types you select and sends daily totals only to the receiver address you enter.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Health Harbor sends daily totals to the receiver on your own computer.</string>
 	<key>UIBackgroundModes</key>

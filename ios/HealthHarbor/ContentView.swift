@@ -8,20 +8,6 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Apple Health") {
-                    if !model.healthAvailable {
-                        Label("Apple Health is not available on this device.", systemImage: "exclamationmark.triangle")
-                    }
-                    ForEach(TrackedType.allCases) { type in
-                        AccessRow(type: type, access: model.access[type] ?? .notChecked)
-                    }
-                    if model.needsPermissionRequest && model.healthAvailable {
-                        Button("Allow reading in Apple Health") {
-                            Task { await model.requestAccess() }
-                        }
-                    }
-                }
-
                 Section("Receiver") {
                     LabeledContent("Last successful send") {
                         if let date = model.lastSuccess {
@@ -48,8 +34,28 @@ struct ContentView: View {
                     .disabled(model.isSending)
                 }
 
+                Section("Apple Health") {
+                    if !model.healthAvailable {
+                        Label("Apple Health is not available on this device.", systemImage: "exclamationmark.triangle")
+                    }
+                    NavigationLink("Choose data types") {
+                        TypeSelectionView(model: model)
+                    }
+                    if model.needsPermissionRequest && model.healthAvailable {
+                        Button("Allow reading in Apple Health") {
+                            Task { await model.requestAccess() }
+                        }
+                    }
+                    ForEach(model.selectedTypes) { type in
+                        AccessRow(type: type, access: model.access[type.id] ?? .notChecked)
+                    }
+                    if model.selectedTypes.isEmpty {
+                        Text("No data types are selected.").foregroundStyle(.secondary)
+                    }
+                }
+
                 Section {
-                    Text("Daily totals for the last 7 days go only to the address in Settings. Apple Health cannot be read while the phone is locked, and background runs happen when iOS allows them.")
+                    Text("Daily totals of the selected types for the last 7 days go only to the address in Settings. Apple Health cannot be read while the phone is locked, and background runs happen when iOS allows them.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -66,11 +72,19 @@ struct ContentView: View {
 }
 
 private struct AccessRow: View {
-    let type: TrackedType
+    let type: CatalogType
     let access: TypeAccess
 
     var body: some View {
-        LabeledContent(type.title) {
+        HStack {
+            Text(type.title)
+            Spacer()
+            status.fixedSize()
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        Group {
             switch access {
             case .notAsked:
                 Text("Not asked yet").foregroundStyle(.secondary)
