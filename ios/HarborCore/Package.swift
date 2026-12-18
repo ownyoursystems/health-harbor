@@ -1,13 +1,19 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Aggregation, payload and queue logic. No HealthKit here, so the tests run on macOS.
 let package = Package(
     name: "HarborCore",
     platforms: [.iOS(.v18), .macOS(.v15)],
-    products: [.library(name: "HarborCore", targets: ["HarborCore"])],
+    products: [
+        .library(name: "HarborCore", targets: ["HarborCore"]),
+        .library(name: "HarborHealthKit", targets: ["HarborHealthKit"]),
+    ],
     targets: [
-        .target(name: "HarborCore"),
+        // Catalog, aggregation, payload and queue logic. No HealthKit, so it stays plain and testable.
+        .target(name: "HarborCore", resources: [.copy("Resources/metrics.json")]),
+        // The HealthKit queries. On macOS only the type and unit mapping can be tested: there is no Health store.
+        .target(name: "HarborHealthKit", dependencies: ["HarborCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "HarborCoreTests", dependencies: ["HarborCore"]),
+        .testTarget(name: "HarborHealthKitTests", dependencies: ["HarborHealthKit"]),
     ]
 )

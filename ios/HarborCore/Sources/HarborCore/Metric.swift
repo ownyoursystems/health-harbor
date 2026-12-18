@@ -1,53 +1,28 @@
 import Foundation
 
-/// The names the receiver accepts. Keep in step with METRICS in receiver/validation.py.
-public enum Metric: String, CaseIterable, Sendable {
-    case steps
-    case restingHeartRate = "resting_hr_bpm"
-    case hrvSDNN = "hrv_sdnn_ms"
-    case sleepTotal = "sleep_total_min"
-    case sleepCore = "sleep_core_min"
-    case sleepDeep = "sleep_deep_min"
-    case sleepREM = "sleep_rem_min"
-    case sleepAwake = "sleep_awake_min"
+/// A metric name as the receiver stores it. The full list lives in metrics.json.
+public struct Metric: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public let rawValue: String
 
-    /// Decimal places kept when the value is sent.
-    var decimals: Int {
-        switch self {
-        case .restingHeartRate, .hrvSDNN: 1
-        default: 0
-        }
-    }
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(_ name: String) { rawValue = name }
+    public init(stringLiteral value: String) { rawValue = value }
 
-    func rounded(_ value: Double) -> Double {
-        let factor = pow(10, Double(decimals))
+    public var description: String { rawValue }
+
+    public static let steps: Metric = "steps"
+    public static let restingHeartRate: Metric = "resting_hr_bpm"
+    public static let hrvSDNN: Metric = "hrv_sdnn_ms"
+    public static let sleepTotal: Metric = "sleep_total_min"
+    public static let sleepCore: Metric = "sleep_core_min"
+    public static let sleepDeep: Metric = "sleep_deep_min"
+    public static let sleepREM: Metric = "sleep_rem_min"
+    public static let sleepAwake: Metric = "sleep_awake_min"
+
+    /// Rounded to the decimal places the catalog gives this metric.
+    func rounded(_ value: Double, catalog: Catalog = .shared) -> Double {
+        let factor = pow(10, Double(catalog.decimals(for: self)))
         return (value * factor).rounded() / factor
-    }
-}
-
-/// What the app asks Apple Health for. One permission row per case.
-public enum TrackedType: String, CaseIterable, Sendable, Identifiable {
-    case sleep, restingHeartRate, hrv, steps
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .sleep: "Sleep"
-        case .restingHeartRate: "Resting heart rate"
-        case .hrv: "HRV (SDNN)"
-        case .steps: "Steps"
-        }
-    }
-
-    /// The metric that must be present for a day to count as "has data" for this type.
-    public var mainMetric: Metric {
-        switch self {
-        case .sleep: .sleepTotal
-        case .restingHeartRate: .restingHeartRate
-        case .hrv: .hrvSDNN
-        case .steps: .steps
-        }
     }
 }
 
@@ -60,7 +35,7 @@ public struct DaySummary: Equatable, Sendable {
         (self.day, self.metrics) = (day, metrics)
     }
 
-    /// Joins per-metric daily values into one summary per day. Days without any value are left out,
+    /// Joins per-type daily values into one summary per day. Days without any value are left out,
     /// so a day that could not be read never overwrites what the receiver already has.
     public static func merge(days: [Day], _ sources: [[Day: [Metric: Double]]]) -> [DaySummary] {
         days.sorted().compactMap { day in
@@ -89,7 +64,8 @@ public enum TypeAccess: Equatable, Sendable {
         return daysWithData > 0 ? .hasData(days: daysWithData) : .noAccessOrNoData
     }
 
-    public static func daysWithData(_ type: TrackedType, in summaries: [DaySummary]) -> Int {
-        summaries.filter { $0.metrics[type.mainMetric] != nil }.count
+    /// Days on which the type gave at least one of its metrics.
+    public static func daysWithData(_ type: CatalogType, in summaries: [DaySummary]) -> Int {
+        summaries.filter { summary in type.metrics.contains { summary.metrics[$0] != nil } }.count
     }
 }

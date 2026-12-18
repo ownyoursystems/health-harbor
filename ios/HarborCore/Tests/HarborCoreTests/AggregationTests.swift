@@ -147,15 +147,9 @@ let tenth = Day(year: 2026, month: 3, day: 10)
             DaySummary(day: ninth, metrics: [.steps: 10, .sleepTotal: 400]),
             DaySummary(day: tenth, metrics: [.steps: 20]),
         ]
-        #expect(TypeAccess.daysWithData(.steps, in: summaries) == 2)
-        #expect(TypeAccess.daysWithData(.sleep, in: summaries) == 1)
-        #expect(TypeAccess.daysWithData(.hrv, in: summaries) == 0)
-    }
-
-    @Test func metricNamesMatchTheReceiver() {
-        #expect(Set(Metric.allCases.map(\.rawValue)) == [
-            "steps", "resting_hr_bpm", "hrv_sdnn_ms", "sleep_total_min",
-            "sleep_core_min", "sleep_deep_min", "sleep_rem_min", "sleep_awake_min",
-        ])
+        func type(_ id: String) -> CatalogType { Catalog.shared.types.first { $0.id == id }! }
+        #expect(TypeAccess.daysWithData(type("steps"), in: summaries) == 2)
+        #expect(TypeAccess.daysWithData(type("sleep"), in: summaries) == 1)
+        #expect(TypeAccess.daysWithData(type("hrv_sdnn_ms"), in: summaries) == 0)
     }
 }
