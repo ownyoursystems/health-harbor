@@ -4,7 +4,7 @@ Local-first Apple Health collector.
 
 An iPhone app reads a small set of Apple Health types, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file. There is no cloud service, no account, no analytics and no third-party code in between.
 
-**Status: early, not audited.** It builds, the tests pass and it has run end to end on the iOS simulator with a synthetic value. It has not run on a real phone yet. Do not rely on it for anything important.
+**Status: early, not audited.** It builds, the tests pass and it has run end to end on the iOS simulator with a synthetic value and on one real iPhone, sending to the receiver over HTTPS inside a private VPN. Do not rely on it for anything important.
 
 ## Data flow
 
