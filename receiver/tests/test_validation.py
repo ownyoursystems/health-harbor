@@ -68,7 +68,7 @@ class FormatTests(unittest.TestCase):
 
     def test_rejects_oversized_body(self) -> None:
         with self.assertRaisesRegex(PayloadError, "too large"):
-            parse_payload(b" " * (256 * 1024 + 1), TODAY)
+            parse_payload(b" " * (1024 * 1024 + 1), TODAY)
 
 
 class DateWindowTests(unittest.TestCase):

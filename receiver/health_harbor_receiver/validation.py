@@ -5,22 +5,33 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 
 from . import SCHEMA_VERSION
 
-# Known metrics with the lowest and highest value the receiver accepts.
-METRICS: dict[str, tuple[float, float]] = {
-    "steps": (0, 200_000),
-    "resting_hr_bpm": (20, 250),
-    "hrv_sdnn_ms": (0, 500),
-    "sleep_total_min": (0, 1440),
-    "sleep_core_min": (0, 1440),
-    "sleep_deep_min": (0, 1440),
-    "sleep_rem_min": (0, 1440),
-    "sleep_awake_min": (0, 1440),
-}
+CATALOG_PATH = Path(__file__).with_name("metrics.json")
 
-MAX_BODY_BYTES = 256 * 1024
+
+def load_metrics(path: Path = CATALOG_PATH) -> dict[str, tuple[float, float]]:
+    """Read metric names and their accepted range from the catalog file.
+
+    The file is a copy of the one the phone app reads, so both sides agree on names and ranges.
+    """
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    metrics: dict[str, tuple[float, float]] = {}
+    for health_type in catalog["types"]:
+        for output in health_type["outputs"]:
+            name, low, high = output["metric"], output["min"], output["max"]
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", name) or name in metrics or low > high:
+                raise ValueError(f"bad catalog entry: {name!r}")
+            metrics[name] = (low, high)
+    return metrics
+
+
+# Known metrics with the lowest and highest value the receiver accepts.
+METRICS = load_metrics()
+
+MAX_BODY_BYTES = 1024 * 1024
 MAX_DAYS_PER_PAYLOAD = 100
 DEFAULT_MAX_AGE_DAYS = 400
 # A phone east of the receiver can already be on the next calendar day.
