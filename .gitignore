@@ -1,0 +1,33 @@
+# Local configuration and secrets
+ios/Config.xcconfig
+.env
+.env.*
+
+# Data: no health data in this repository, ever
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+export.xml
+export.zip
+
+# Xcode and Swift
+ios/HealthHarbor.xcodeproj/
+.build/
+.swiftpm/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+.DS_Store
