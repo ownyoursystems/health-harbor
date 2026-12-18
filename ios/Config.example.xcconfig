@@ -1,0 +1,7 @@
+// Copy to Config.xcconfig (not committed) and fill in your own values.
+
+// A bundle id you own, for example com.yourname.healthharbor
+PRODUCT_BUNDLE_IDENTIFIER = com.example.healthharbor
+
+// Your Apple developer team id. HealthKit needs a paid team; leave empty for simulator builds.
+DEVELOPMENT_TEAM =

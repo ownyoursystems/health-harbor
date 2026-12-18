@@ -1,0 +1,48 @@
+name: HealthHarbor
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  HarborCore:
+    path: HarborCore
+# Copy Config.example.xcconfig to Config.xcconfig first; it holds the bundle id and team.
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+targets:
+  HealthHarbor:
+    type: application
+    platform: iOS
+    sources: [HealthHarbor]
+    dependencies:
+      - package: HarborCore
+    settings:
+      base:
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+    entitlements:
+      path: HealthHarbor/HealthHarbor.entitlements
+      properties:
+        # Read access is all the app asks for: there is no NSHealthUpdateUsageDescription
+        # and the authorization request names no types to write.
+        com.apple.developer.healthkit: true
+    info:
+      path: HealthHarbor/Info.plist
+      properties:
+        CFBundleDisplayName: Health Harbor
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        NSHealthShareUsageDescription: Health Harbor reads sleep, resting heart rate, heart rate variability and steps, and sends daily totals only to the receiver address you enter.
+        NSLocalNetworkUsageDescription: Health Harbor sends daily totals to the receiver on your own computer.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
+        NSAppTransportSecurity:
+          # Plain http is allowed for local addresses only. Everything else needs https.
+          NSAllowsLocalNetworking: true
