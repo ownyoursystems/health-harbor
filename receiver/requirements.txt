@@ -1,0 +1,3 @@
+# The only third-party dependency: ECDSA P-256 signature verification.
+# Python's standard library cannot verify ECDSA signatures.
+cryptography==46.0.7
