@@ -2,21 +2,21 @@
 
 Local-first Apple Health collector.
 
-An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file. There is no cloud service, no account, no analytics and no third-party code in between.
+An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file. There is no cloud service, no account, no analytics and no third-party service in between. Uploads are signed by a key that never leaves the phone; there is no shared password or token.
 
-**Status: early, not audited.** It builds, the tests pass and it has run end to end on the iOS simulator with a synthetic value and on one real iPhone, sending to the receiver over HTTPS inside a private VPN. Do not rely on it for anything important.
+**Status: early, not audited.** It builds, the tests pass and it has run end to end on the iOS simulator with a synthetic value. An earlier version ran on one real iPhone; the device key described below has not been exercised on a real phone yet. Do not rely on it for anything important.
 
 ## Data flow
 
 ```
 iPhone                                           your computer
 +--------------------------------------+         +----------------------------------+
-| Apple Health (HealthKit, read only)  |         | receiver (Python, stdlib only)   |
+| Apple Health (HealthKit, read only)  |         | receiver (Python)                |
 |        |                             |         |                                  |
-|        v                             |         |  POST /v1/days  (bearer token)   |
+|        v                             |         |  POST /v1/days  (signed request) |
 | daily aggregation, last 7 days       |  HTTP   |        |                         |
 |        |                             | ------> |        v                         |
-|        v                             |  your   |  validate: metrics, dates, range |
+|        v                             |  your   |  verify signature, then validate |
 | queue file on the phone              |  own    |        |                         |
 | (a day waits here until it is sent)  | network |        v                         |
 +--------------------------------------+         |  SQLite: daily_health            |
@@ -191,7 +191,7 @@ Notes on aggregation:
 What leaves the phone:
 
 - Daily totals for the types you selected, with their dates. Nothing else: no raw samples, no timestamps of single events, no device names, no identifiers.
-- Destination: only the receiver address you type into the app. The app contains exactly one network call.
+- Destination: only the receiver address you type into the app. The app talks to that address only: one call to upload and one to pair.
 
 **More types means more sensitive data.** With the default four types, a leak shows sleep, steps and heart numbers. With everything switched on it also shows cycle data, blood glucose, heart rhythm findings, blood pressure, weight, alcohol and nutrition. Daily totals are less detailed than raw samples, but they are still health data about one person. Points to keep in mind:
 
@@ -204,26 +204,67 @@ What is stored, and where:
 
 | Place | Content | Protection |
 |---|---|---|
-| Phone, Keychain | receiver token | this device only, not synced to iCloud Keychain |
-| Phone, app settings | receiver address, selected types, time of last send | no health values |
+| Phone, Secure Enclave | private half of the device key | cannot be read or exported, not by the app either |
+| Phone, Keychain | a reference to that key, usable only by this phone's Secure Enclave | this device only, not synced to iCloud Keychain |
+| Phone, app settings | receiver address, receiver id, selected types, time of last send | no health values, no secrets |
 | Phone, queue file | daily totals that have not been delivered yet (at most 60 days) | iOS file protection, folder excluded from device backups, deleted after delivery |
 | Computer, SQLite file | all daily totals received | file mode 0600; disk encryption is up to you |
+| Computer, `health-harbor-auth.db` | public half of the device key, receiver id, request numbers seen in the last 5 minutes | file mode 0600; contains nothing that can sign a request |
 
 What the receiver does to limit damage:
 
 - Binds to `127.0.0.1` unless you pass `--host`.
-- Requires a bearer token of at least 24 characters, read from an environment variable and compared in constant time.
+- Accepts an upload only with a valid signature from the paired device key (see below). With no paired key it refuses every upload and says how to pair.
 - Accepts only metric names from the catalog, values inside the range the catalog gives, and dates from the last 400 days up to tomorrow. One bad entry rejects the whole request.
 - Refuses request bodies over 1 MiB.
-- Logs method, path and status. It never logs bodies or the token.
-- `GET /v1/status` returns counts and dates, never health values.
+- Logs method, path and status. It never logs bodies, signatures or pairing codes.
+- `GET /v1/status` needs a signed request too. It returns counts and dates, never health values.
 
-Known gaps:
+### Device key and signed requests
 
-- **No TLS in the receiver.** Over plain HTTP the token and the values are readable by anyone on the same network. Use it only inside an encrypted tunnel (for example a WireGuard-based VPN between the phone and the computer), or put an HTTPS proxy in front and keep the receiver on `127.0.0.1`.
-- One shared token, no rotation, no rate limiting.
+There is no password, token or other shared secret. The phone creates a P-256 key inside its Secure Enclave. The private half cannot be read or copied, not even by the app. The receiver stores only the public half.
+
+Every request carries a signature over: the HTTP method, the path, the SHA-256 of the body, the time, a random number used once, the key id and the id of the receiver. The receiver refuses a request when the signature does not match the paired key, when the time is more than 5 minutes off, or when it has already seen the number. Seen numbers are kept in a file, so a restart does not reopen the window.
+
+What this protects against:
+
+| Situation | Result |
+|---|---|
+| Someone reads the receiver's files, its backups, its process list or its environment | They find a public key. It cannot sign anything. |
+| Someone records an upload on the network | They cannot send it again (the number is used), change it (the body hash is signed) or reuse the signature for another path or another receiver. |
+| Someone copies a backup of the phone, or its Keychain, to another device | The key reference only works inside the Secure Enclave of the original phone. |
+| Someone guesses at the pairing code | 100 random bits, valid for 5 minutes, discarded after 5 wrong attempts and after one use. |
+| Someone sits between phone and receiver during pairing | The code itself is never sent. Each side proves it knows the code, so a key swapped in transit is refused by the receiver, and an answer from a fake receiver is refused by the phone. |
+| A second phone tries to pair | Refused. One key at a time; replacing it needs `pair --replace` on the computer. |
+
+What it does not protect against:
+
+- **It signs, it does not encrypt.** Over plain HTTP the health values are readable on the network. Use an encrypted tunnel or an HTTPS proxy as before.
+- **The receiver does not prove itself after pairing.** The phone sends to the address in its settings. If someone can answer at that address (and passes TLS, if you use it), they receive the uploads. They cannot store anything in your receiver, but they can read what the phone sends. Changing the address in the app asks for Face ID for this reason.
+- **Signing does not ask for Face ID.** The key is usable once the phone has been unlocked after a restart, without anyone holding it. This is on purpose: a background sync could not sign otherwise. So Face ID is not what stops a forged upload; the Secure Enclave is. Code running as this app on your phone (for example on a jailbroken phone) can ask the key to sign while the phone is in that state. It still cannot take the key away.
+- **Face ID guards the settings screen, not the key.** It is asked before pairing, before a new receiver address is saved and before the key is deleted. If the phone has no passcode at all, these actions are refused.
+- **Someone with access to your user account on the computer** can read the SQLite file directly and can run `pair --replace`. The signature scheme does not help there.
+- **Availability.** There is no rate limiting. Someone who can reach the port can keep it busy, and can use up the 5 pairing attempts while a code is open, so that you have to run `pair` again.
+- **Clocks.** A phone or computer whose clock is more than 5 minutes off gets every upload refused.
+- On the iOS simulator there is no Secure Enclave and the key is an ordinary software key. That build is for development only.
+
+Revoking: `python3 -m health_harbor_receiver revoke --db <path>` removes the paired key at once, also while the receiver is running. In the app, "Forget pairing and delete key" destroys the key on the phone.
+
+### Optional: Tailscale identity check
+
+If the receiver sits behind [Tailscale Serve](https://tailscale.com/kb/1312/serve), you can add a second check with `--require-tailscale-login <login>` (repeat it for more logins). It is off by default. With it, a request is refused unless the `Tailscale-User-Login` header that Serve adds names one of the given logins. The signature is still required.
+
+- What it shows: the request came through Serve from a tailnet device that belongs to that user.
+- What it does not show: which device. Serve identifies the user, not the phone. Requests from tagged devices carry no login and are refused.
+- It is only as good as the bind address. Serve removes these headers from incoming requests, but anything that reaches the receiver without going through Serve can set them freely. The receiver therefore refuses this option unless it listens on `127.0.0.1`, and any other program or user on the same computer can still set the header. Treat it as a filter in front of the signature, never as a replacement.
+
+### Known gaps
+
+- **No TLS in the receiver.** Over plain HTTP the values are readable by anyone on the same network. Use it only inside an encrypted tunnel (for example a WireGuard-based VPN between the phone and the computer), or put an HTTPS proxy in front and keep the receiver on `127.0.0.1`.
+- No rate limiting. Answers from the receiver are not signed.
 - The SQLite file is not encrypted by the receiver.
-- The receiver does not know which types you selected. Any client with the token can write any catalog metric.
+- The receiver does not know which types you selected. The paired phone can write any catalog metric.
+- The signing code has tests, including a shared test vector checked by both the Swift and the Python side, but the Secure Enclave path itself can only run on a real phone.
 - No independent review has been done.
 
 ## Apple limits you should know
@@ -238,37 +279,55 @@ Known gaps:
 
 ## Setup
 
-### Receiver (Python 3.12 or newer, no dependencies)
+### Receiver (Python 3.12 or newer, one dependency)
 
-The receiver uses only the standard library (`http.server`, `sqlite3`), so there is nothing to install and nothing to audit besides this repository.
+The receiver uses the standard library for everything except one thing: Python cannot verify ECDSA signatures on its own. For that it uses [`cryptography`](https://cryptography.io), pinned to one exact version in `receiver/requirements.txt`. Nothing else is installed.
 
-1. Create a token and keep it somewhere safe, for example a password manager:
-
-   ```
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-   ```
-
-2. Put the token in the environment variable `HEALTH_HARBOR_TOKEN` (`export HEALTH_HARBOR_TOKEN=...` in bash or zsh, `set -x HEALTH_HARBOR_TOKEN ...` in fish).
-
-3. Start it from the `receiver` folder:
+1. In the `receiver` folder, create an environment and install the pinned dependency:
 
    ```
-   python3 -m health_harbor_receiver --db ~/health-harbor/health.db
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+2. Start it:
+
+   ```
+   .venv/bin/python -m health_harbor_receiver serve --db ~/health-harbor/health.db
    ```
 
    This listens on `127.0.0.1:8787`. To accept connections from the phone, either put an HTTPS proxy from your VPN in front of that port, or bind to the VPN address of the computer:
 
    ```
-   python3 -m health_harbor_receiver --db ~/health-harbor/health.db --host <vpn address of this computer>
+   .venv/bin/python -m health_harbor_receiver serve --db ~/health-harbor/health.db --host <vpn address of this computer>
    ```
 
    Do not bind to `0.0.0.0` on a network you do not control.
 
-4. Check it:
+3. Pair the phone. With the receiver running, in a second terminal:
 
    ```
-   curl -H "Authorization: Bearer $HEALTH_HARBOR_TOKEN" http://127.0.0.1:8787/v1/status
+   .venv/bin/python -m health_harbor_receiver pair --db ~/health-harbor/health.db
    ```
+
+   It prints a code such as `XXXX-XXXX-XXXX-XXXX-XXXX`. Type it into the app (step 5 of the app setup below) within 5 minutes.
+
+4. Check which key is paired, and compare the key id with the one the app shows in Settings:
+
+   ```
+   .venv/bin/python -m health_harbor_receiver devices --db ~/health-harbor/health.db
+   ```
+
+Other commands:
+
+| Command | Effect |
+|---|---|
+| `pair --replace` | Let a new phone take the place of the paired one. The old key stays valid until the new phone completes pairing. |
+| `revoke` | Remove the paired key. Uploads are refused until a phone is paired again. |
+
+The paired key is kept in `health-harbor-auth.db` next to the health database (`--auth-db` to put it elsewhere).
+
+**Coming from a version with a token:** the token is gone and there is no fallback. Remove `HEALTH_HARBOR_TOKEN` from your environment or service definition, delete the stored token, install the new app build and pair. Until then the receiver refuses every upload.
 
 Read the data with any SQLite tool:
 
@@ -284,14 +343,14 @@ Table: `daily_health(date, metric, source, value)`, primary key `(date, metric, 
 2. In `ios/`, copy `Config.example.xcconfig` to `Config.xcconfig` and set your own bundle id and team id. This file is not committed.
 3. Run `xcodegen generate` in `ios/` and open `HealthHarbor.xcodeproj`.
 4. Run the app on your phone. Open "Choose data types" if you want more than the default four, then tap "Allow reading in Apple Health".
-5. Open Settings in the app, enter the receiver address (for example `https://my-computer.example` or `http://<vpn address>:8787`) and the token.
+5. Open Settings in the app, enter the receiver address (for example `https://my-computer.example` or `http://<vpn address>:8787`) and save it. Then type the pairing code from the receiver and tap "Pair with receiver". Both steps ask for Face ID or your passcode.
 6. Tap "Send now".
 
 The app allows plain `http` only for local network addresses (an App Transport Security rule). Any other address needs `https`.
 
 ## API
 
-`POST /v1/days` with `Authorization: Bearer <token>`:
+`POST /v1/days`, signed:
 
 ```json
 {
@@ -303,16 +362,52 @@ The app allows plain `http` only for local network addresses (an App Transport S
 }
 ```
 
-Answers: `200 {"ok": true, "stored": 3, "days": ["2026-03-09"]}`, `400` with a reason for an invalid payload, `401` for a missing or wrong token.
+Answers: `200 {"ok": true, "stored": 3, "days": ["2026-03-09"]}`, `400` with a reason for an invalid payload, `401` for a missing, wrong, stale or repeated signature, `403` when no key is paired. Errors are `{"error": "<text>", "code": "<short name>"}`.
 
 A metric that is present replaces the stored value for that date and source. A metric that is absent leaves the stored value untouched.
 
-`GET /v1/status` with the same header returns row count, day count, first and last date, and the time of the last accepted request.
+`GET /v1/status`, signed over an empty body, returns row count, day count, first and last date, and the time of the last accepted request.
+
+### Signature
+
+Four headers:
+
+| Header | Value |
+|---|---|
+| `X-Harbor-Key-Id` | first 32 hex characters of the SHA-256 of the public key |
+| `X-Harbor-Timestamp` | Unix time in seconds |
+| `X-Harbor-Nonce` | 16 random bytes, base64url without padding |
+| `X-Harbor-Signature` | ECDSA P-256 with SHA-256, as `r` and `s` (64 bytes), base64url without padding |
+
+The signed text is eight lines joined by a line feed, with no line feed at the end:
+
+```
+health-harbor-v1
+POST
+/v1/days
+<SHA-256 of the body, hex>
+<timestamp>
+<nonce>
+<key id>
+<receiver id>
+```
+
+The public key is the uncompressed P-256 point (65 bytes). The receiver id is a random value the receiver creates once and returns at pairing.
+
+### Pairing
+
+`POST /v1/pair`, not signed:
+
+```json
+{"schema": 1, "public_key": "<base64url>", "name": "iPhone", "proof": "<hex>"}
+```
+
+`proof` is HMAC-SHA256 with the pairing code (upper case, no separators) as key over `health-harbor-pair-v1\ndevice\n<public_key>`. The answer is `{"ok": true, "receiver_id": ..., "key_id": ..., "confirm": ...}`, where `confirm` is the same HMAC over `health-harbor-pair-v1\nreceiver\n<receiver_id>\n<key_id>`. The phone stores the receiver id only when `confirm` is correct.
 
 ## Development
 
 ```
-cd receiver && python3 -m unittest discover -s tests -t .
+cd receiver && .venv/bin/python -m unittest discover -s tests -t .
 cd ios/HarborCore && swift test
 cd ios && xcodegen generate && xcodebuild -project HealthHarbor.xcodeproj -scheme HealthHarbor \
   -sdk iphonesimulator -destination 'platform=iOS Simulator,name=<a simulator you have>' \
@@ -321,14 +416,14 @@ cd ios && xcodegen generate && xcodebuild -project HealthHarbor.xcodeproj -schem
 
 Layout:
 
-- `receiver/health_harbor_receiver/`: `validation.py` (payload rules), `storage.py` (SQLite), `server.py` (HTTP), `__main__.py` (command line).
-- `ios/HarborCore/`: Swift package. Target `HarborCore` has the catalog, aggregation, payload, queue and the sync run, without HealthKit. Target `HarborHealthKit` has the HealthKit queries; its tests check every catalog entry (identifier, unit, kind of statistic) against the HealthKit of the Mac that runs them.
-- `ios/HealthHarbor/`: the SwiftUI app, the Keychain and the network call.
+- `receiver/health_harbor_receiver/`: `validation.py` (payload rules), `storage.py` (SQLite), `auth.py` (paired key, signature check, pairing), `server.py` (HTTP), `__main__.py` (command line).
+- `ios/HarborCore/`: Swift package. Target `HarborCore` has the catalog, aggregation, payload, queue, request signing and the sync run, without HealthKit. Target `HarborHealthKit` has the HealthKit queries; its tests check every catalog entry (identifier, unit, kind of statistic) against the HealthKit of the Mac that runs them.
+- `ios/HealthHarbor/`: the SwiftUI app, the Secure Enclave key and the network calls.
 - `metrics.json`: the catalog. The source is `ios/HarborCore/Sources/HarborCore/Resources/metrics.json`; `receiver/health_harbor_receiver/metrics.json` is a copy, and tests on both sides fail when the two differ.
 
 To add a type: add one line to the app's `metrics.json` (HealthKit identifier, unit, statistic, range), copy the file to the receiver folder, run both test suites, and restart the receiver before the app sends the new metric.
 
-All test values in this repository are synthetic. Never commit real health data or a real token.
+All test values in this repository are synthetic. The key in the signing tests is a throwaway that protects nothing. Never commit real health data or a real key.
 
 ## License
 
