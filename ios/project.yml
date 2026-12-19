@@ -43,6 +43,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSHealthShareUsageDescription: Health Harbor reads the Health data types you select and sends daily totals only to the receiver address you enter.
+        NSFaceIDUsageDescription: Health Harbor asks for Face ID before pairing with a receiver or changing its address.
         NSLocalNetworkUsageDescription: Health Harbor sends daily totals to the receiver on your own computer.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers:

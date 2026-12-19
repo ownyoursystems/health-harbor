@@ -3,18 +3,25 @@ import HarborCore
 
 enum TransportError: LocalizedError {
     case notConfigured
-    case status(Int)
+    case refused(status: Int, code: String?, message: String?)
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: "Receiver address or token is missing."
-        case .status(401): "The receiver refused the token."
-        case .status(let code): "The receiver answered with status \(code)."
+        case .notConfigured:
+            "Set the receiver address and pair with the receiver in Settings."
+        case .refused(_, "unpaired", _), .refused(_, "unknown_key", _):
+            "The receiver does not know this phone. Pair again in Settings."
+        case .refused(_, "stale", _):
+            "The receiver refused the request time. Check the clock on the phone and on the receiver."
+        case .refused(_, "bad_signature", _):
+            "The receiver refused the signature. Pair again in Settings."
+        case .refused(let status, _, let message):
+            message ?? "The receiver answered with status \(status)."
         }
     }
 }
 
-/// POST /v1/days to the address from the settings. This is the only network call in the app.
+/// The only network code in the app: signed POST /v1/days, and POST /v1/pair once.
 struct ReceiverTransport: Transport {
     let settings: SettingsStore
 
@@ -30,17 +37,38 @@ struct ReceiverTransport: Transport {
     }()
 
     func send(_ body: Data) async throws {
-        guard let base = settings.baseURL, let token = settings.token, !token.isEmpty else {
+        guard let base = settings.baseURL, let receiverID = settings.receiverID else {
             throw TransportError.notConfigured
         }
-        var request = URLRequest(url: base.appending(path: "v1/days"))
+        let path = "/v1/days"
+        // Signed right before sending: the receiver accepts a signature for a few minutes only.
+        let headers = try HarborSignature.headers(signer: try DeviceKey.load(), receiverID: receiverID,
+                                                  method: "POST", path: path, body: body)
+        _ = try await post(base, path: path, body: body, headers: headers)
+    }
+
+    /// One-time pairing with the code shown on the receiver computer. Stores the receiver id on success.
+    func pair(code: String) async throws {
+        guard let base = settings.baseURL else { throw TransportError.notConfigured }
+        let signer = try DeviceKey.loadOrCreate()
+        let body = try Pairing.request(code: code, signer: signer, name: "iPhone")
+        let answer = try await post(base, path: "/v1/pair", body: body, headers: [:])
+        settings.receiverID = try Pairing.receiverID(from: answer, code: code, signer: signer)
+    }
+
+    private func post(_ base: URL, path: String, body: Data, headers: [String: String]) async throws -> Data {
+        var request = URLRequest(url: base.appending(path: String(path.dropFirst())))
         request.httpMethod = "POST"
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
 
-        let (_, response) = try await Self.session.data(for: request)
+        let (data, response) = try await Self.session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        guard (200..<300).contains(http.statusCode) else { throw TransportError.status(http.statusCode) }
+        guard (200..<300).contains(http.statusCode) else {
+            let reply = try? JSONDecoder().decode([String: String].self, from: data)
+            throw TransportError.refused(status: http.statusCode, code: reply?["code"], message: reply?["error"])
+        }
+        return data
     }
 }

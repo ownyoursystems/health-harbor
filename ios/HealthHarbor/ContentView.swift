@@ -20,7 +20,7 @@ struct ContentView: View {
                         LabeledContent("Waiting on this phone", value: "\(model.waitingDays) day(s)")
                     }
                     if !model.isConfigured {
-                        Label("Set the receiver address and token in Settings.", systemImage: "gearshape")
+                        Label("Set the receiver address and pair in Settings.", systemImage: "gearshape")
                             .foregroundStyle(.orange)
                     }
                     if let message = model.lastMessage {

@@ -33,6 +33,7 @@ final class AppModel {
 
     init() {
         let settings = settings
+        DeviceKey.removeOldToken()
         health = HealthKitSource { settings.selectedTypeIDs }
         engine = SyncEngine(source: health, transport: ReceiverTransport(settings: settings), queueFile: Self.queueFile())
         selection = settings.selectedTypeIDs.intersection(Catalog.shared.allIDs)
