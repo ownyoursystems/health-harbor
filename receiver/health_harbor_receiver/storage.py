@@ -1,11 +1,11 @@
 """SQLite storage. One row per date, metric and source."""
 
-import os
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .private_files import prepare
 from .validation import Row
 
 SCHEMA = """
@@ -28,10 +28,7 @@ class Storage:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.path.exists():
-            # Create the file readable by the owner only, before SQLite opens it.
-            os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
+        prepare(self.path)
         with closing(self._connect()) as db, db:
             db.executescript(SCHEMA)
 

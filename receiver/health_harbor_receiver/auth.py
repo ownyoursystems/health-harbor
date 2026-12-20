@@ -8,7 +8,6 @@ import base64
 import binascii
 import hashlib
 import hmac
-import os
 import re
 import secrets
 import sqlite3
@@ -22,6 +21,8 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+from .private_files import prepare
 
 SIGNATURE_VERSION = "health-harbor-v1"
 PAIRING_VERSION = "health-harbor-pair-v1"
@@ -188,9 +189,7 @@ class AuthStore:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.path.exists():
-            os.close(os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600))
+        prepare(self.path)
         with closing(self._connect()) as db:
             db.executescript(SCHEMA)
             db.execute(
