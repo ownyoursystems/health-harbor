@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Local receiver for health-harbor: stores daily Apple Health aggregates in SQLite"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-dependencies = ["cryptography==46.0.7"]
+dependencies = ["cryptography==51.0.1"]
 
 [tool.ruff]
 line-length = 100
