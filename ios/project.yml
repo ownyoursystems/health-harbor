@@ -32,7 +32,7 @@ targets:
     entitlements:
       path: HealthHarbor/HealthHarbor.entitlements
       properties:
-        # Read access is all the app asks for: there is no NSHealthUpdateUsageDescription
+        # Read access is all the app asks for. NSHealthUpdateUsageDescription is there only because App Store upload requires it
         # and the authorization request names no types to write.
         com.apple.developer.healthkit: true
     info:
@@ -43,6 +43,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSHealthShareUsageDescription: Health Harbor reads the Health data types you select and sends daily totals only to the receiver address you enter.
+        NSHealthUpdateUsageDescription: Health Harbor never writes to Apple Health. The App Store requires this text for every app that uses HealthKit.
         NSFaceIDUsageDescription: Health Harbor asks for Face ID before pairing with a receiver or changing its address.
         NSLocalNetworkUsageDescription: Health Harbor sends daily totals to the receiver on your own computer.
         HarborPrivacyPolicyURL: $(PRIVACY_POLICY_URL)
