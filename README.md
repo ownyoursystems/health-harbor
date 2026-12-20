@@ -440,12 +440,11 @@ All test values in this repository are synthetic. The key in the signing tests i
 
 ## App Store status
 
-This app is not submitted and not approved. Preparation material for the owner:
-
-- [docs/PRIVACY.md](docs/PRIVACY.md): privacy policy draft that matches what the code does.
-- [docs/APP-STORE.md](docs/APP-STORE.md): App Review notes, proposed App Privacy answers, export compliance notes and the list of open decisions.
+This app is not submitted to the App Store.
 
 The app has a built-in demo mode ("Try with sample data") that needs no Apple Health access and no receiver.
+
+Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## License
 

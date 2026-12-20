@@ -1,8 +1,8 @@
 # Privacy policy for Health Harbor
 
-Effective date: [to be filled in by the owner]
+Effective date: 2026-12-20
 
-Contact: [to be filled in by the owner]
+Contact: https://tanya.engineer/health-harbor/
 
 ## Summary
 

@@ -31,3 +31,6 @@ __pycache__/
 *.egg-info/
 
 .DS_Store
+
+# Local review notes
+.review/
