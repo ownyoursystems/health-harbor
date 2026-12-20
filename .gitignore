@@ -34,3 +34,6 @@ __pycache__/
 
 # Local review notes
 .review/
+
+# Docs site build output
+site/

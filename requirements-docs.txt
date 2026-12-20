@@ -1,0 +1,2 @@
+# Documentation tooling only; no application runtime dependency.
+zensical==0.0.74

@@ -1,0 +1,54 @@
+[project]
+site_name = "Health Harbor"
+site_description = "Local-first Apple Health collector: daily totals from your iPhone to a receiver you run yourself."
+site_url = "https://tanya-ok.github.io/health-harbor/"
+repo_url = "https://github.com/tanya-ok/health-harbor"
+repo_name = "tanya-ok/health-harbor"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["assets/home.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "Setup" = "setup.md" },
+  { "Architecture" = "architecture.md" },
+  { "Data types" = "data-types.md" },
+  { "Security" = "security.md" },
+  { "Apple limits" = "limits.md" },
+  { "Receiver API" = "api.md" },
+  { "Development" = "development.md" },
+  { "Privacy policy" = "PRIVACY.md" },
+]
+
+[project.theme]
+language = "en"
+logo = "assets/icon.png"
+favicon = "assets/favicon.png"
+features = ["content.code.copy", "navigation.top", "search.highlight"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
