@@ -13,13 +13,14 @@ struct PrivacyContent: View {
             "Nothing is used for advertising, and nothing is shared with third parties.",
         ]),
         ("What stays on this phone", [
-            "Days that could not be delivered wait in a queue file on this phone, at most 60 days. It is kept out of device backups and deleted once the days are delivered.",
+            "Days that could not be delivered wait in a queue file on this phone, at most 60 days. It can be read after the first unlock of the phone, is kept out of device backups and is deleted once the days are delivered.",
+            "The receiver address and your agreement are kept in the app settings, which are part of a device backup.",
             "The signing key is created in the Secure Enclave and cannot be exported.",
         ]),
         ("How to delete it", [
-            "Settings, Forget pairing and delete key: removes the device key and the receiver link. Do this before you delete the app.",
+            "Settings, Forget pairing and delete key: removes the device key, the receiver link and the days waiting on the phone. Do this before you delete the app.",
             "Deleting the app removes the queue file and the app settings.",
-            "Switch a type off in Choose data types to stop reading it. Withdraw Apple Health access in the iOS Settings app, under Health, Data Access and Devices.",
+            "Switch a type off in Choose data types to stop reading it and to remove it from the waiting days. Withdraw Apple Health access in the iOS Settings app, under Health, Data Access and Devices.",
             "Values already delivered are on your computer. Delete them there.",
         ]),
         ("Not medical", [

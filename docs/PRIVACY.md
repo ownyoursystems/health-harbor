@@ -23,7 +23,7 @@ Contact: [to be filled in by the owner]
 - The address is yours: a computer or server under your control. The app contacts no other address. The only network code is the upload and the one-time pairing.
 - When you pair, the phone sends the public half of its device key, the name "iPhone" and a proof that it knows the pairing code. The code itself is not sent.
 - Each upload is signed with a key created in the Secure Enclave of the phone. The key cannot be exported.
-- If the address starts with https, the connection is encrypted with TLS. If it starts with http, the connection is not encrypted. The app shows a warning and the address should then only be used inside a VPN or another encrypted tunnel.
+- If the address starts with https, the connection is encrypted with TLS. If it starts with http, the connection is not encrypted. The app accepts http only for local and private addresses, shows a warning, and it should then only be used inside a VPN or another encrypted tunnel. The app does not follow redirects.
 
 ## What the developer collects
 
@@ -33,8 +33,8 @@ Nothing. Health data, the receiver address and the device key never reach the de
 
 | Item | Content | Notes |
 |---|---|---|
-| Queue file | Daily totals that were not delivered yet, at most 60 days | Protected by iOS file protection, kept out of device backups, deleted when the days are delivered |
-| App settings | Receiver address, receiver id, selected types, time of the last send, the fact that you agreed | No health values and no secrets |
+| Queue file | Daily totals that were not delivered yet, at most 60 days | Protected by iOS file protection, readable after the first unlock of the phone (needed for background sending), kept out of device backups, deleted when the days are delivered |
+| App settings | Receiver address, receiver id, selected types, time of the last send, the fact that you agreed | No health values and no secrets. Part of a device backup |
 | Keychain | A reference to the device key | This device only, not synced to iCloud Keychain |
 | Secure Enclave | The private device key | Cannot be read or exported |
 
@@ -44,9 +44,9 @@ The receiver you run keeps the daily totals in a SQLite file and the public devi
 
 ## How to delete your data
 
-- On the phone: Settings, "Forget pairing and delete key". This removes the device key and the receiver link. Do it before you delete the app.
+- On the phone: Settings, "Forget pairing and delete key". This removes the device key, the receiver link and the days waiting on the phone. Do it before you delete the app.
 - Delete the app. This removes the queue file and the app settings.
-- Switch a data type off in "Choose data types" to stop reading it.
+- Switch a data type off in "Choose data types" to stop reading it. Its values are also removed from the days waiting on the phone.
 - Withdraw access in the iOS Settings app, under Health, Data Access and Devices.
 - On your computer: delete the rows or the database file of the receiver. The developer cannot do this for you because the developer has no copy.
 

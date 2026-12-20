@@ -191,13 +191,13 @@ Notes on aggregation:
 What leaves the phone:
 
 - Daily totals for the types you selected, with their dates. Nothing else: no raw samples, no timestamps of single events, no device names, no identifiers.
-- Destination: only the receiver address you type into the app. The app talks to that address only: one call to upload and one to pair.
+- Destination: only the receiver address you type into the app. The app talks to that address only: one call to upload and one to pair. It does not follow redirects: an answer with a redirect counts as a failed send and the days stay queued.
 
 **More types means more sensitive data.** With the default four types, a leak shows sleep, steps and heart numbers. With everything switched on it also shows cycle data, blood glucose, heart rhythm findings, blood pressure, weight, alcohol and nutrition. Daily totals are less detailed than raw samples, but they are still health data about one person. Points to keep in mind:
 
 - Types marked "Sensitive" in the app (cycle tracking, blood glucose, AFib history, irregular rhythm notifications, alcoholic drinks) are off by default.
 - Cycle tracking data can have legal consequences in some places. Select it only if your receiver, its disk and its backups are under your control.
-- Selecting a type copies its values to the queue file on the phone and to the SQLite file on your computer. Switching a type off stops new reads. It does not delete rows already stored: remove them from `daily_health` yourself.
+- Selecting a type copies its values to the queue file on the phone and to the SQLite file on your computer. Switching a type off stops new reads and removes that type from the days still waiting on the phone. It does not delete rows already stored on the computer: remove them from `daily_health` yourself.
 - Backups of the computer contain the SQLite file. If they go to a cloud service, so does the data.
 
 What is stored, and where:
@@ -206,10 +206,10 @@ What is stored, and where:
 |---|---|---|
 | Phone, Secure Enclave | private half of the device key | cannot be read or exported, not by the app either |
 | Phone, Keychain | a reference to that key, usable only by this phone's Secure Enclave | this device only, not synced to iCloud Keychain |
-| Phone, app settings | receiver address, receiver id, selected types, time of last send | no health values, no secrets |
-| Phone, queue file | daily totals that have not been delivered yet (at most 60 days) | iOS file protection, folder excluded from device backups, deleted after delivery |
-| Computer, SQLite file | all daily totals received | file mode 0600; disk encryption is up to you |
-| Computer, `health-harbor-auth.db` | public half of the device key, receiver id, request numbers seen in the last 5 minutes | file mode 0600; contains nothing that can sign a request |
+| Phone, app settings | receiver address, receiver id, selected types, time of last send, the fact that you agreed | no health values, no secrets; part of a device backup |
+| Phone, queue file | daily totals that have not been delivered yet (at most 60 days) | iOS file protection "until first user authentication": readable after the first unlock of the phone, which background sending needs; folder excluded from device backups; deleted after delivery, and when you tap "Forget pairing and delete key" |
+| Computer, SQLite file | all daily totals received | file mode 0600 and folder mode 0700, set again at every start; disk encryption is up to you |
+| Computer, `health-harbor-auth.db` | public half of the device key, receiver id, request numbers seen in the last 5 minutes | file mode 0600 and folder mode 0700, set again at every start; contains nothing that can sign a request |
 
 What the receiver does to limit damage:
 
@@ -258,10 +258,21 @@ If the receiver sits behind [Tailscale Serve](https://tailscale.com/kb/1312/serv
 - What it does not show: which device. Serve identifies the user, not the phone. Requests from tagged devices carry no login and are refused.
 - It is only as good as the bind address. Serve removes these headers from incoming requests, but anything that reaches the receiver without going through Serve can set them freely. The receiver therefore refuses this option unless it listens on `127.0.0.1`, and any other program or user on the same computer can still set the header. Treat it as a filter in front of the signature, never as a replacement.
 
+### Post-quantum notes
+
+- The app signs requests. It does not encrypt them.
+- Confidentiality in transit comes only from the HTTPS proxy or VPN that you set up.
+- Recorded traffic that used a classical key exchange could be decrypted by a future quantum computer.
+- On iOS 26 or later the system TLS offers the hybrid X25519MLKEM768 key exchange by default and uses it when the server side supports it (source: Apple support article 122756). You can check a server with `nscurl --tls-diagnostics`.
+- Plain WireGuard is not post-quantum by default. A pre-shared key adds that protection (source: wireguard.com, known limitations).
+- The P-256 request signatures cannot be broken retroactively. A later scheme version can replace them by pairing again.
+- This app is not described as post-quantum secure.
+
 ### Known gaps
 
 - **No TLS in the receiver.** Over plain HTTP the values are readable by anyone on the same network. Use it only inside an encrypted tunnel (for example a WireGuard-based VPN between the phone and the computer), or put an HTTPS proxy in front and keep the receiver on `127.0.0.1`.
 - No rate limiting. Answers from the receiver are not signed.
+- **No request deadline and no connection cap.** The receiver has no total time limit per request and no limit on open connections, so a slow client can hold connections open. Anything other than loopback needs a buffering reverse proxy in front of it.
 - The SQLite file is not encrypted by the receiver.
 - The receiver does not know which types you selected. The paired phone can write any catalog metric.
 - The signing code has tests, including a shared test vector checked by both the Swift and the Python side, but the Secure Enclave path itself can only run on a real phone.
@@ -348,7 +359,7 @@ Table: `daily_health(date, metric, source, value)`, primary key `(date, metric, 
 5. Open Settings in the app, enter the receiver address (for example `https://my-computer.example` or `http://<vpn address>:8787`) and save it. Then type the pairing code from the receiver and tap "Pair with receiver". Both steps ask for Face ID or your passcode.
 6. Tap "Send now".
 
-The app allows plain `http` only for local network addresses (an App Transport Security rule). Any other address needs `https`.
+The app accepts plain `http` only when the host is one of these: loopback (`127.0.0.0/8`, `::1`), a private IPv4 range (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), `100.64.0.0/10` (VPN and carrier-grade NAT addresses), IPv4 link-local (`169.254.0.0/16`), IPv6 link-local (`fe80::/10`) or unique local (`fc00::/7`), a name ending in `.local`, or a single-word host name. Any other host needs `https`; the app refuses to save such an http address and says so. The check is in the app code (`HostPolicy`). The App Transport Security setting `NSAllowsLocalNetworking` is broader on its own, so it is not the rule that applies.
 
 ## API
 
