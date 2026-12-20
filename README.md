@@ -440,11 +440,11 @@ All test values in this repository are synthetic. The key in the signing tests i
 
 ## App Store status
 
-This app is not submitted to the App Store.
+The app is not in the App Store yet. Version 0.1 is in TestFlight testing and is being prepared for App Review. The store name will be "Health Harbor Sync".
 
 The app has a built-in demo mode ("Try with sample data") that needs no Apple Health access and no receiver.
 
-Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
+Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md), also at <https://tanya.engineer/health-harbor/privacy/>. Support page: <https://tanya.engineer/health-harbor/>.
 
 ## License
 
