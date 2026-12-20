@@ -29,8 +29,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        # Address of the privacy policy page. Empty hides the link in the app.
-        PRIVACY_POLICY_URL: ""
     entitlements:
       path: HealthHarbor/HealthHarbor.entitlements
       properties:

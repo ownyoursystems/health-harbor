@@ -5,3 +5,7 @@ PRODUCT_BUNDLE_IDENTIFIER = com.example.healthharbor
 
 // Your Apple developer team id. HealthKit needs a paid team; leave empty for simulator builds.
 DEVELOPMENT_TEAM =
+
+// Full https address of the privacy policy page. Empty hides the link in the app.
+// Write // inside the address as /$()/ because // starts a comment.
+PRIVACY_POLICY_URL =
