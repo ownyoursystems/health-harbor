@@ -43,6 +43,18 @@ public actor SyncEngine {
 
     public var waitingDays: Int { queue.entries.count }
 
+    /// After the selection changed: values of deselected metrics leave the queue file too.
+    public func keepOnly(metrics: Set<String>) {
+        queue.keep(only: metrics)
+        try? queue.save()
+    }
+
+    /// Deletes everything that waits on the phone, including the queue file.
+    public func discardQueue() {
+        queue.removeAll()
+        try? queue.save()
+    }
+
     public func run(today: Day, calendar: Calendar, days: Int = 7) async -> SyncReport {
         var report = SyncReport()
         guard !running else {

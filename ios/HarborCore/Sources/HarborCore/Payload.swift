@@ -5,6 +5,10 @@ public struct DayEntry: Codable, Equatable, Sendable {
     public let date: String
     public let metrics: [String: Double]
 
+    init(date: String, metrics: [String: Double]) {
+        (self.date, self.metrics) = (date, metrics)
+    }
+
     public init(_ summary: DaySummary) {
         date = summary.day.description
         metrics = Dictionary(uniqueKeysWithValues: summary.metrics.map { ($0.key.rawValue, $0.value) })

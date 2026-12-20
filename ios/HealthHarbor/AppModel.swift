@@ -76,6 +76,8 @@ final class AppModel {
     }
 
     func selectionChanged() async {
+        await engine.keepOnly(metrics: catalog.metricNames(selected: selection))
+        waitingDays = await engine.waitingDays
         await refreshPermissionState()
     }
 
@@ -98,6 +100,7 @@ final class AppModel {
         isSending = true
         defer { isSending = false }
         lastAttempt = Date()
+        await engine.keepOnly(metrics: catalog.metricNames(selected: selection))
 
         let calendar = Calendar.current
         let report = await engine.run(today: Day(date: Date(), calendar: calendar), calendar: calendar)
@@ -116,6 +119,11 @@ final class AppModel {
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
         // Fails on the simulator and when background refresh is switched off. The foreground run still works.
         try? BGTaskScheduler.shared.submit(request)
+    }
+
+    func discardQueue() async {
+        await engine.discardQueue()
+        waitingDays = 0
     }
 
     func settingsChanged() {

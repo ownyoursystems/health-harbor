@@ -120,6 +120,9 @@ public struct Catalog: Sendable {
 
     public func types(in group: CatalogGroup) -> [CatalogType] { types.filter { $0.group == group.id } }
     public func types(selected ids: Set<String>) -> [CatalogType] { types.filter { ids.contains($0.id) } }
+    public func metricNames(selected ids: Set<String>) -> Set<String> {
+        Set(types(selected: ids).flatMap { $0.outputs.map(\.metric) })
+    }
     public var allIDs: Set<String> { Set(types.map(\.id)) }
     public var defaultSelection: Set<String> { Set(types.filter { $0.isDefault ?? false }.map(\.id)) }
     public func decimals(for metric: Metric) -> Int { decimalsByMetric[metric.rawValue] ?? 2 }

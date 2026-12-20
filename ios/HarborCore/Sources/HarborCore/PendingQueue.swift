@@ -24,6 +24,20 @@ struct PendingQueue {
         for date in entries.keys.sorted().dropLast(Self.limit) { entries[date] = nil }
     }
 
+    /// Drops every metric that is not in `allowed`, and any day left without metrics.
+    mutating func keep(only allowed: Set<String>) {
+        for (date, entry) in entries {
+            let kept = entry.metrics.filter { allowed.contains($0.key) }
+            if kept.isEmpty {
+                entries[date] = nil
+            } else if kept.count != entry.metrics.count {
+                entries[date] = DayEntry(date: date, metrics: kept)
+            }
+        }
+    }
+
+    mutating func removeAll() { entries = [:] }
+
     /// Removes what was delivered, unless the day changed while it was on its way.
     mutating func remove(_ sent: [DayEntry]) {
         for entry in sent where entries[entry.date] == entry { entries[entry.date] = nil }

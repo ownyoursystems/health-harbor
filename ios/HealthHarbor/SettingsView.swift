@@ -4,6 +4,7 @@ import SwiftUI
 /// Receiver address and pairing. Changing either asks for Face ID (or the passcode) first.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    let onForget: () async -> Void
     private let settings = SettingsStore()
     @State private var url = ""
     @State private var savedURL = ""
@@ -31,7 +32,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Receiver address")
                 } footer: {
-                    if url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") {
+                    if SettingsStore.isRefusedHTTP(url) {
+                        Text("This address cannot use http. Plain http is accepted only for local addresses: private networks, VPN addresses, .local names and single-word host names. Use https.")
+                            .foregroundStyle(.red)
+                    } else if url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") {
                         Text("Warning: http is not encrypted. Anyone on the same network can read what is sent. Use it only inside a VPN or another encrypted tunnel.")
                             .foregroundStyle(.orange)
                     } else {
@@ -83,7 +87,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .confirmationDialog("Delete the device key? Uploads stop until you pair again.", isPresented: $confirmForget, titleVisibility: .visible) {
+            .confirmationDialog("Delete the device key and the days waiting on this phone? Uploads stop until you pair again.", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Delete key", role: .destructive) { Task { await forget() } }
             }
             .onAppear(perform: refresh)
@@ -130,7 +134,8 @@ struct SettingsView: View {
         guard await OwnerCheck.confirm("Delete the device key") else { return }
         DeviceKey.delete()
         settings.receiverID = nil
-        message = "The key was deleted. Revoke it on the receiver computer too."
+        await onForget()
+        message = "The key and the waiting days were deleted. Revoke the key on the receiver computer too."
         refresh()
     }
 }

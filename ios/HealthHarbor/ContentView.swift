@@ -83,7 +83,7 @@ struct ContentView: View {
                 DemoView()
             }
             .sheet(isPresented: $showSettings, onDismiss: model.settingsChanged) {
-                SettingsView()
+                SettingsView(onForget: { await model.discardQueue() })
             }
         }
     }
