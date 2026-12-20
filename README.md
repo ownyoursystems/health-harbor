@@ -427,6 +427,15 @@ To add a type: add one line to the app's `metrics.json` (HealthKit identifier, u
 
 All test values in this repository are synthetic. The key in the signing tests is a throwaway that protects nothing. Never commit real health data or a real key.
 
+## App Store status
+
+This app is not submitted and not approved. Preparation material for the owner:
+
+- [docs/PRIVACY.md](docs/PRIVACY.md): privacy policy draft that matches what the code does.
+- [docs/APP-STORE.md](docs/APP-STORE.md): App Review notes, proposed App Privacy answers, export compliance notes and the list of open decisions.
+
+The app has a built-in demo mode ("Try with sample data") that needs no Apple Health access and no receiver.
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).
