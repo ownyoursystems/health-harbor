@@ -22,6 +22,7 @@ final class AppModel {
     private(set) var waitingDays = 0
     private(set) var isSending = false
     private(set) var isConfigured = false
+    private(set) var hasAgreed: Bool
 
     private let health: HealthKitSource
     private let settings = SettingsStore()
@@ -39,6 +40,13 @@ final class AppModel {
         selection = settings.selectedTypeIDs.intersection(Catalog.shared.allIDs)
         lastSuccess = settings.lastSuccess
         isConfigured = settings.isConfigured
+        hasAgreed = settings.hasAgreed
+    }
+
+    func agree() async {
+        settings.hasAgreed = true
+        hasAgreed = true
+        await foreground()
     }
 
     /// The queue holds health values, so its folder is kept out of device backups.
@@ -52,6 +60,7 @@ final class AppModel {
     }
 
     func foreground() async {
+        guard hasAgreed else { return }
         await refreshPermissionState()
         waitingDays = await engine.waitingDays
         if Date().timeIntervalSince(lastAttempt) > Self.foregroundInterval {
@@ -72,6 +81,7 @@ final class AppModel {
 
     /// Shows the Apple Health sheet for the selected types that were not asked about yet.
     func requestAccess() async {
+        guard hasAgreed else { return }
         do {
             try await health.requestAccess(for: selectedTypes)
         } catch {
@@ -82,6 +92,7 @@ final class AppModel {
     }
 
     func send() async {
+        guard hasAgreed else { return }
         isConfigured = settings.isConfigured
         guard !isSending else { return }
         isSending = true
@@ -94,11 +105,13 @@ final class AppModel {
     }
 
     func backgroundRefresh() async {
+        guard hasAgreed else { return }
         scheduleRefresh()
         await send()
     }
 
     func scheduleRefresh() {
+        guard hasAgreed else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
         // Fails on the simulator and when background refresh is switched off. The foreground run still works.

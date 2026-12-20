@@ -31,8 +31,8 @@ struct SettingsView: View {
                 } header: {
                     Text("Receiver address")
                 } footer: {
-                    if url.lowercased().hasPrefix("http://") {
-                        Text("Plain http is readable by others on the same network. Use it only inside an encrypted tunnel such as a VPN.")
+                    if url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") {
+                        Text("Warning: http is not encrypted. Anyone on the same network can read what is sent. Use it only inside a VPN or another encrypted tunnel.")
                             .foregroundStyle(.orange)
                     } else {
                         Text("Saving a new address asks for Face ID or your passcode.")
@@ -59,6 +59,13 @@ struct SettingsView: View {
                     Text("Pairing")
                 } footer: {
                     Text("On the receiver computer run the pair command and type the code it shows. The code works once and expires in 5 minutes. It is never sent: the phone only proves that it knows it.")
+                }
+
+                Section {
+                    NavigationLink("Privacy") { PrivacyView() }
+                    if let url = SettingsStore.privacyPolicyURL {
+                        Link("Privacy policy", destination: url)
+                    }
                 }
 
                 if let message {

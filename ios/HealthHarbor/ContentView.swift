@@ -4,8 +4,17 @@ import SwiftUI
 struct ContentView: View {
     let model: AppModel
     @State private var showSettings = false
+    @State private var showDemo = false
 
     var body: some View {
+        if model.hasAgreed {
+            main
+        } else {
+            ConsentView { await model.agree() }
+        }
+    }
+
+    private var main: some View {
         NavigationStack {
             List {
                 Section("Receiver") {
@@ -55,6 +64,12 @@ struct ContentView: View {
                 }
 
                 Section {
+                    Button("Try with sample data", systemImage: "testtube.2") { showDemo = true }
+                } footer: {
+                    Text("Demo mode shows how a sync works with built-in sample values. It needs no Apple Health access and no receiver.")
+                }
+
+                Section {
                     Text("Daily totals of the selected types for the last 7 days go only to the address in Settings. Apple Health cannot be read while the phone is locked, and background runs happen when iOS allows them.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -63,6 +78,9 @@ struct ContentView: View {
             .navigationTitle("Health Harbor")
             .toolbar {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
+            }
+            .fullScreenCover(isPresented: $showDemo) {
+                DemoView()
             }
             .sheet(isPresented: $showSettings, onDismiss: model.settingsChanged) {
                 SettingsView()
