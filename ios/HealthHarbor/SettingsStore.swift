@@ -46,13 +46,24 @@ struct SettingsStore: Sendable {
         return url(from: text)
     }
 
-    /// The base address, accepted only as http or https with a host.
+    /// The base address: https with a host, or http only for hosts that HostPolicy allows.
     var baseURL: URL? { Self.url(from: receiverURL) }
 
     static func url(from text: String) -> URL? {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), url.host() != nil else { return nil }
-        return url
+              let host = url.host() else { return nil }
+        switch scheme {
+        case "https": return url
+        case "http": return HostPolicy.allowsPlainHTTP(host: host) ? url : nil
+        default: return nil
+        }
+    }
+
+    /// True for an http address whose host must use https instead.
+    static func isRefusedHTTP(_ text: String) -> Bool {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme?.lowercased() == "http", let host = url.host() else { return false }
+        return !HostPolicy.allowsPlainHTTP(host: host)
     }
 
     var isPaired: Bool { receiverID != nil }
