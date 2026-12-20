@@ -304,6 +304,8 @@ The receiver uses the standard library for everything except one thing: Python c
 
    Do not bind to `0.0.0.0` on a network you do not control.
 
+   **The receiver speaks plain HTTP and does not encrypt.** Requests are signed, so nobody can store forged values, but over plain HTTP anyone on the path can read your health values. Send only through an encrypted link: an HTTPS proxy in front of the receiver, or a VPN between the phone and the computer. Do not use plain `http` over shared or public Wi-Fi.
+
 3. Pair the phone. With the receiver running, in a second terminal:
 
    ```
