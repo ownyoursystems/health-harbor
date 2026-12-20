@@ -94,3 +94,10 @@ class DateWindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HugeNumberTests(unittest.TestCase):
+    def test_huge_integer_is_refused_not_raised(self) -> None:
+        body = b'{"schema":1,"source":"apple_health","days":[{"date":"2026-03-09","metrics":{"steps":' + b"9" * 400 + b"}}]}"
+        with self.assertRaises(PayloadError):
+            parse_payload(body, TODAY)

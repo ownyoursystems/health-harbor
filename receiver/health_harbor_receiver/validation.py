@@ -113,7 +113,11 @@ def _parse_value(name: str, value: object) -> float:
     # bool is a subclass of int in Python, so it is excluded by hand.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise PayloadError(f"{name} must be a number")
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite:
         raise PayloadError(f"{name} must be a finite number")
     low, high = METRICS[name]
     if not low <= value <= high:
