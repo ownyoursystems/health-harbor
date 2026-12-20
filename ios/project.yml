@@ -29,6 +29,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
+        # Address of the privacy policy page. Empty hides the link in the app.
+        PRIVACY_POLICY_URL: ""
     entitlements:
       path: HealthHarbor/HealthHarbor.entitlements
       properties:
@@ -45,6 +47,7 @@ targets:
         NSHealthShareUsageDescription: Health Harbor reads the Health data types you select and sends daily totals only to the receiver address you enter.
         NSFaceIDUsageDescription: Health Harbor asks for Face ID before pairing with a receiver or changing its address.
         NSLocalNetworkUsageDescription: Health Harbor sends daily totals to the receiver on your own computer.
+        HarborPrivacyPolicyURL: $(PRIVACY_POLICY_URL)
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
