@@ -3,12 +3,15 @@ import HarborCore
 
 enum TransportError: LocalizedError {
     case notConfigured
+    case redirected
     case refused(status: Int, code: String?, message: String?)
 
     var errorDescription: String? {
         switch self {
         case .notConfigured:
             "Set the receiver address and pair with the receiver in Settings."
+        case .redirected:
+            "The receiver address answered with a redirect. Redirects are refused. Enter the final address."
         case .refused(_, "unpaired", _), .refused(_, "unknown_key", _):
             "The receiver does not know this phone. Pair again in Settings."
         case .refused(_, "stale", _):
@@ -18,6 +21,14 @@ enum TransportError: LocalizedError {
         case .refused(let status, _, let message):
             message ?? "The receiver answered with status \(status)."
         }
+    }
+}
+
+/// Answers every redirect with "no", so a request never leaves the address the user entered.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 
@@ -33,7 +44,7 @@ struct ReceiverTransport: Transport {
         configuration.waitsForConnectivity = false
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     func send(_ body: Data) async throws {
@@ -65,6 +76,7 @@ struct ReceiverTransport: Transport {
 
         let (data, response) = try await Self.session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if (300..<400).contains(http.statusCode) { throw TransportError.redirected }
         guard (200..<300).contains(http.statusCode) else {
             let reply = try? JSONDecoder().decode([String: String].self, from: data)
             throw TransportError.refused(status: http.statusCode, code: reply?["code"], message: reply?["error"])
