@@ -20,7 +20,7 @@ An iPhone app reads the Apple Health types you select, turns them into daily tot
 
 Early and not audited. The tests pass and the app runs end to end on a real iPhone with a paired receiver. Nobody independent has reviewed the code. Do not rely on it for anything important.
 
-The app is not in the App Store yet. Version 0.1 is in TestFlight testing and was submitted for App Review on 2026-12-20. The store name will be "Health Harbor Sync".
+The app is in the App Store as "Health Harbor Sync": <https://apps.apple.com/us/app/health-harbor-sync/id6849843018>
 
 ## Quick start
 
