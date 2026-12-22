@@ -16,7 +16,7 @@ An iPhone app reads the Apple Health types you select, turns them into daily tot
 There is no cloud service, no account, no analytics and no third-party service in between. Uploads are signed by a key that never leaves the phone. There is no shared password or token.
 
 [Set up the receiver and the app](setup.md){ .md-button .md-button--primary }
-[Source on GitHub](https://github.com/tanya-ok/health-harbor){ .md-button }
+[Source on GitHub](https://github.com/ownyoursystems/health-harbor){ .md-button }
 
 !!! warning "Early and not audited"
     The tests pass and the app runs end to end on a real iPhone with a paired receiver. Nobody independent has reviewed the code. Do not rely on it for anything important.
