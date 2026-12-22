@@ -85,7 +85,7 @@ flowchart LR
 
 ## App Store
 
-The app is not in the App Store yet. Version 0.1 is in TestFlight testing and was submitted for App Review on 2026-12-20. The store name will be "Health Harbor Sync".
+The app is in the App Store as "Health Harbor Sync": <https://apps.apple.com/us/app/health-harbor-sync/id6849843018>
 
 Health Harbor is not a medical device. It gives no medical advice, diagnosis or treatment.
 
