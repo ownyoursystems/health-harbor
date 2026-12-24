@@ -4,18 +4,22 @@ import SwiftUI
 struct PrivacyContent: View {
     private static let sections: [(title: String, lines: [String])] = [
         ("What is read", [
-            "Only the Apple Health types you select, as daily totals for the last 7 days. Nothing is read before you allow it in Apple Health.",
+            "Only the Apple Health types you select, as daily totals for the last 7 days, or for the period you choose when you export to a file. Nothing is read before you allow it in Apple Health.",
             "The app asks for read access only. It never writes to Apple Health.",
         ]),
         ("Where it goes", [
             "Only to the receiver address you enter, a program that runs on your own computer.",
+            "Always over TLS, and sealed for the receiver's own key inside that connection. The app does not speak plain http.",
             "The developer receives nothing. There is no developer server, no account and no analytics.",
             "Nothing is used for advertising, and nothing is shared with third parties.",
         ]),
+        ("Camera", [
+            "Used only when you tap Scan QR code in Settings, to read the pairing code of your receiver. The app gets the text of the code. No picture is kept or sent, and pairing by typing works without the camera.",
+        ]),
         ("What stays on this phone", [
             "Days that could not be delivered wait in a queue file on this phone, at most 60 days. It can be read after the first unlock of the phone, is kept out of device backups and is deleted once the days are delivered.",
-            "The receiver address and your agreement are kept in the app settings, which are part of a device backup.",
-            "The signing key is created in the Secure Enclave and cannot be exported.",
+            "The receiver address and your agreement are kept in the app settings, which are part of a device backup. The receiver's public keys are kept in the Keychain of this phone.",
+            "The two signing keys stay on this phone. The P-256 key is created in the Secure Enclave and cannot be exported. The ML-DSA-65 key is kept there too when the phone supports it, and otherwise in the Keychain of this phone, which is not synced and not restored to another device.",
         ]),
         ("How to delete it", [
             "Settings, Forget pairing and delete key: removes the device key, the receiver link and the days waiting on the phone. Do this before you delete the app.",

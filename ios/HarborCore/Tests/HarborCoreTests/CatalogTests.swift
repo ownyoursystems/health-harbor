@@ -104,3 +104,29 @@ import Testing
         #expect(CategoryAggregator.level([sample(30, 30, 3)], levels: levels, day: tenth, calendar: utc) == nil)
     }
 }
+
+@Suite struct CatalogSearchTests {
+    let catalog = Catalog.shared
+
+    @Test func anEmptySearchShowsEverything() {
+        #expect(catalog.types(matching: "") == catalog.types)
+        #expect(catalog.types(matching: "  \n") == catalog.types)
+    }
+
+    @Test func titlesAreSearchedWithoutRegardToCase() {
+        #expect(catalog.types(matching: "STEPS").map(\.id).contains("steps"))
+        #expect(Set(catalog.types(matching: "wheelchair").map(\.id)) == ["distance_wheelchair_km", "wheelchair_pushes"])
+        #expect(catalog.types(matching: "distance wheel").map(\.id) == ["distance_wheelchair_km"])
+    }
+
+    @Test func aGroupTitleFindsItsTypes() {
+        let found = catalog.types(matching: "nutrition")
+        #expect(!found.isEmpty)
+        #expect(Set(found.map(\.id)).isSuperset(of: catalog.types.filter { $0.group == "nutrition" }.map(\.id)))
+    }
+
+    @Test func nothingIsFoundForTextThatIsNowhere() {
+        #expect(catalog.types(matching: "zzzz").isEmpty)
+        #expect(catalog.types(matching: "steps zzzz").isEmpty)
+    }
+}

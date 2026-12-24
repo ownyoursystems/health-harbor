@@ -5,6 +5,10 @@ struct HealthHarborApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        ExportFile.removeAll()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)

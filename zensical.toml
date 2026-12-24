@@ -1,7 +1,7 @@
 [project]
 site_name = "Health Harbor"
 site_description = "Local-first Apple Health collector: daily totals from your iPhone to a receiver you run yourself."
-site_url = "https://tanya-ok.github.io/health-harbor/"
+site_url = "https://ownyoursystems.github.io/health-harbor/"
 repo_url = "https://github.com/ownyoursystems/health-harbor"
 repo_name = "ownyoursystems/health-harbor"
 edit_uri = "edit/main/docs/"

@@ -120,6 +120,17 @@ public struct Catalog: Sendable {
 
     public func types(in group: CatalogGroup) -> [CatalogType] { types.filter { $0.group == group.id } }
     public func types(selected ids: Set<String>) -> [CatalogType] { types.filter { ids.contains($0.id) } }
+
+    /// Types whose title, or whose group title, holds every word of the search text. All types for an empty text.
+    public func types(matching text: String) -> [CatalogType] {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return types }
+        let groupTitles = Dictionary(groups.map { ($0.id, $0.title) }) { first, _ in first }
+        return types.filter { type in
+            let place = "\(type.title) \(groupTitles[type.group] ?? "")"
+            return words.allSatisfy { place.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
     public func metricNames(selected ids: Set<String>) -> Set<String> {
         Set(types(selected: ids).flatMap { $0.outputs.map(\.metric) })
     }

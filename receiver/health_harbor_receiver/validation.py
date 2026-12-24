@@ -37,12 +37,21 @@ DEFAULT_MAX_AGE_DAYS = 400
 # A phone east of the receiver can already be on the next calendar day.
 MAX_FUTURE_DAYS = 1
 
-SOURCE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Used with fullmatch only: match with a $ would also accept a trailing line feed.
+SOURCE_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,31}")
+DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class PayloadError(ValueError):
     """The payload is not acceptable. The message is safe to return to the client."""
+
+    code = "invalid_payload"
+
+
+class MetricNotAllowedError(PayloadError):
+    """The metric is in the catalog, but this receiver is set up not to accept it."""
+
+    code = "metric_not_allowed"
 
 
 @dataclass(frozen=True)
@@ -53,8 +62,16 @@ class Row:
     value: float
 
 
-def parse_payload(body: bytes, today: date, max_age_days: int = DEFAULT_MAX_AGE_DAYS) -> list[Row]:
-    """Return the rows of a valid payload, or raise PayloadError. All or nothing."""
+def parse_payload(
+    body: bytes,
+    today: date,
+    max_age_days: int = DEFAULT_MAX_AGE_DAYS,
+    allowed_metrics: frozenset[str] | None = None,
+) -> list[Row]:
+    """Return the rows of a valid payload, or raise PayloadError. All or nothing.
+
+    With allowed_metrics set, a catalog metric outside that set refuses the whole payload.
+    """
     if len(body) > MAX_BODY_BYTES:
         raise PayloadError("payload too large")
     try:
@@ -67,7 +84,7 @@ def parse_payload(body: bytes, today: date, max_age_days: int = DEFAULT_MAX_AGE_
         raise PayloadError(f"schema must be {SCHEMA_VERSION}")
 
     source = data.get("source")
-    if not isinstance(source, str) or not SOURCE_PATTERN.match(source):
+    if not isinstance(source, str) or not SOURCE_PATTERN.fullmatch(source):
         raise PayloadError("source must be a short lowercase name")
 
     days = data.get("days")
@@ -94,12 +111,15 @@ def parse_payload(body: bytes, today: date, max_age_days: int = DEFAULT_MAX_AGE_
         if not isinstance(metrics, dict) or not metrics:
             raise PayloadError("metrics must be a non-empty object")
         for name, value in metrics.items():
-            rows.append(Row(day.isoformat(), name, source, _parse_value(name, value)))
+            number = _parse_value(name, value)
+            if allowed_metrics is not None and name not in allowed_metrics:
+                raise MetricNotAllowedError(f"this receiver does not accept the metric {name!r}")
+            rows.append(Row(day.isoformat(), name, source, number))
     return rows
 
 
 def _parse_date(text: object) -> date:
-    if not isinstance(text, str) or not DATE_PATTERN.match(text):
+    if not isinstance(text, str) or not DATE_PATTERN.fullmatch(text):
         raise PayloadError("date must look like YYYY-MM-DD")
     try:
         return date.fromisoformat(text)
