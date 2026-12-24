@@ -11,7 +11,7 @@ Local-first Apple Health collector. Your daily totals, on your own computer.
 </div>
 </div>
 
-An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file.
+An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them encrypted in a SQLite file. The app can also export the totals to a CSV, Markdown or PDF file, with no receiver at all.
 
 There is no cloud service, no account, no analytics and no third-party service in between. Uploads go over TLS to a key the phone remembers, are sealed for the receiver and are signed by two keys of the phone. There is no shared password or token.
 
@@ -19,7 +19,7 @@ There is no cloud service, no account, no analytics and no third-party service i
 [Source on GitHub](https://github.com/ownyoursystems/health-harbor){ .md-button }
 
 !!! warning "Early and not audited"
-    The tests pass. Version 2 of the protocol (TLS in the receiver, sealed uploads, two signatures) has run end to end from the iOS simulator to a receiver; it has not yet run on a real iPhone. Nobody independent has reviewed the code. Do not rely on it for anything important.
+    The tests pass. Version 2 of the protocol (TLS in the receiver, sealed uploads, two signatures) has run on one real iPhone against a receiver on a home network: pairing by QR code and by typed code, sending, and export to a file. Not yet run on a real iPhone: sends in the background, and the refusal of a receiver with a different key. Nobody independent has reviewed the code. Do not rely on it for anything important.
 
 <div class="hh-shots" markdown>
 ![Main screen](assets/01-main.jpg)
@@ -89,7 +89,7 @@ flowchart LR
 
 ## App Store
 
-Version 0.1 passed App Review on 2026-12-21. It is in the App Store as "Health Harbor Sync": [apps.apple.com/app/id6849843018](https://apps.apple.com/app/id6849843018).
+Version 0.1 passed App Review on 2026-12-21. It is in the App Store as "Health Harbor Sync": [apps.apple.com/app/id6849843018](https://apps.apple.com/app/id6849843018). Version 2.0, described here, is not in the App Store yet. Version 0.1 does not work with the version 2 receiver.
 
 Health Harbor is not a medical device. It gives no medical advice, diagnosis or treatment.
 
