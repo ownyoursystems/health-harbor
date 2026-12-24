@@ -6,7 +6,7 @@ Contact: https://tanya.engineer/health-harbor/
 
 ## Summary
 
-- Health Harbor sends your Apple Health daily totals only to a receiver program that you run on your own computer.
+- Health Harbor sends your Apple Health daily totals only to a receiver program that you run on your own computer, or writes them to a file that you export yourself.
 - The developer receives nothing. There is no developer server, no account and no analytics.
 - Nothing is used for advertising, tracking or profiling, and nothing is shared with third parties.
 
