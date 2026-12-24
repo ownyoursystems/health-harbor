@@ -1,6 +1,7 @@
 """End to end over a real socket on 127.0.0.1 with temporary databases. Synthetic values only."""
 
 import json
+import secrets
 import sqlite3
 import tempfile
 import threading
@@ -11,7 +12,9 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
-from health_harbor_receiver.auth import AuthStore, pairing_confirmation, pairing_proof
+from health_harbor_receiver.auth import FINISH_PATH, AuthStore
+from health_harbor_receiver.identity import Identity
+from health_harbor_receiver.limits import Limits
 from health_harbor_receiver.server import ReceiverServer
 from health_harbor_receiver.storage import Storage
 
@@ -20,23 +23,45 @@ from .helpers import Phone
 NOW = 1_800_000_000.0
 
 
+def learn_receiver(phone: Phone, store: AuthStore, identity: Identity) -> Phone:
+    """Give a phone what pairing gives it, without pairing it."""
+    phone.receiver_id = store.receiver_id
+    phone.hpke_public_key = identity.hpke_public_key
+    phone.hpke_key_id = identity.hpke_key_id
+    phone.sign_public_key = identity.sign_public_key
+    phone.sign_mldsa_public_key = identity.sign_mldsa_public_key
+    phone.tls_key_hash = identity.tls_key_hash
+    return phone
+
+
 class ServerCase(unittest.TestCase):
     tailscale_logins: tuple[str, ...] = ()
     paired = True
+    limits = Limits()
+    allowed_metrics: tuple[str, ...] | None = None
+    trusted_proxy_header = ""
+    # None keeps the plain format that older versions wrote.
+    keys = None
 
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.db_path = Path(folder.name) / "health.db"
         self.auth = AuthStore(Path(folder.name) / "auth.db")
+        self.identity = Identity(secrets.token_bytes(32))
         self.now = NOW
         self.server = ReceiverServer(
             ("127.0.0.1", 0),
-            Storage(self.db_path),
+            Storage(self.db_path, self.keys),
             self.auth,
+            self.identity,
             quiet=True,
             clock=lambda: self.now,
             tailscale_logins=self.tailscale_logins,
+            limits=self.limits,
+            allowed_metrics=self.allowed_metrics,
+            trusted_proxy_header=self.trusted_proxy_header,
+            tls=False,
         )
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
@@ -47,7 +72,13 @@ class ServerCase(unittest.TestCase):
         self.yesterday = (date.today() - timedelta(days=1)).isoformat()
         self.phone = Phone()
         if self.paired:
-            self.phone.pair_with(self.auth, NOW)
+            self.phone.pair_with(self.auth, self.identity, NOW)
+        else:
+            learn_receiver(self.phone, self.auth, self.identity)
+
+    def stranger(self) -> Phone:
+        """A phone that knows the receiver but is not paired with it."""
+        return learn_receiver(Phone(), self.auth, self.identity)
 
     def send(
         self, method: str, path: str, data: bytes | None, headers: dict[str, str]
@@ -62,6 +93,13 @@ class ServerCase(unittest.TestCase):
             with error:
                 return error.code, json.loads(error.read())
 
+    def envelope(
+        self, path: str, body: object = None, phone: Phone | None = None, **kwargs: object
+    ) -> bytes:
+        """A sealed and signed POST body, built the way the app builds it."""
+        content = json.dumps(body).encode() if body is not None else b"{}"
+        return (phone or self.phone).envelope("POST", path, content, self.now, **kwargs)
+
     def call(
         self,
         method: str,
@@ -70,11 +108,13 @@ class ServerCase(unittest.TestCase):
         phone: Phone | None = None,
         extra: dict[str, str] | None = None,
     ) -> tuple[int, dict]:
-        """A request signed the way the app signs it."""
-        data = json.dumps(body).encode() if body is not None else None
+        """A request the way the app sends it. A signed answer is checked and opened."""
         signer = phone or self.phone
-        headers = signer.headers(method, path, data or b"", self.now) | (extra or {})
-        return self.send(method, path, data, headers)
+        data = self.envelope(path, body, signer) if method == "POST" else None
+        status, reply = self.send(method, path, data, extra or {})
+        if "answer" in reply:
+            return status, signer.read_answer(status, reply)
+        return status, reply
 
     def days(self, day: str, **metrics: float) -> dict:
         return {"schema": 1, "source": "apple_health", "days": [{"date": day, "metrics": metrics}]}
@@ -88,14 +128,14 @@ class ServerCase(unittest.TestCase):
 
 class ServerTests(ServerCase):
     def test_signed_post_stores_rows(self) -> None:
-        status, reply = self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000))
+        status, reply = self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000))
         self.assertEqual(status, 200)
         self.assertEqual(reply, {"ok": True, "stored": 1, "days": [self.yesterday]})
         self.assertEqual(self.rows(), [(self.yesterday, "steps", "apple_health", 5000.0)])
 
     def test_repeat_of_same_day_replaces_value(self) -> None:
-        self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000, hrv_sdnn_ms=40))
-        self.call("POST", "/v1/days", self.days(self.yesterday, steps=7500, hrv_sdnn_ms=40))
+        self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000, hrv_sdnn_ms=40))
+        self.call("POST", "/v2/days", self.days(self.yesterday, steps=7500, hrv_sdnn_ms=40))
         self.assertEqual(
             self.rows(),
             [
@@ -105,9 +145,9 @@ class ServerTests(ServerCase):
         )
 
     def test_other_source_keeps_its_own_row(self) -> None:
-        self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000))
+        self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000))
         other = self.days(self.yesterday, steps=6000) | {"source": "other_tracker"}
-        self.call("POST", "/v1/days", other)
+        self.call("POST", "/v2/days", other)
         self.assertEqual(
             [row[2:] for row in self.rows()],
             [("apple_health", 5000.0), ("other_tracker", 6000.0)],
@@ -117,67 +157,67 @@ class ServerTests(ServerCase):
         body = json.dumps(self.days(self.yesterday, steps=5000)).encode()
         for headers in [{}, {"Authorization": "Bearer some-old-static-token-value"}]:
             with self.subTest(headers=headers):
-                status, reply = self.send("POST", "/v1/days", body, headers)
-                self.assertEqual((status, reply["code"]), (401, "unsigned"))
-                self.assertEqual(self.send("GET", "/v1/status", None, headers)[0], 401)
+                status, reply = self.send("POST", "/v2/days", body, headers)
+                self.assertEqual((status, reply["code"]), (401, "unauthorized"))
+                self.assertEqual(self.send("POST", "/v2/status", b"{}", headers)[0], 401)
         self.assertEqual(self.rows(), [])
+
+    def test_status_is_not_answered_to_a_get(self) -> None:
+        self.assertEqual(self.send("GET", "/v2/status", None, {})[0], 404)
 
     def test_signature_from_another_key_is_refused(self) -> None:
-        stranger = Phone()
-        stranger.receiver_id = self.phone.receiver_id
         body = self.days(self.yesterday, steps=5000)
-        status, reply = self.call("POST", "/v1/days", body, phone=stranger)
-        self.assertEqual((status, reply["code"]), (401, "unknown_key"))
+        status, reply = self.call("POST", "/v2/days", body, phone=self.stranger())
+        self.assertEqual((status, reply["code"]), (401, "unauthorized"))
         self.assertEqual(self.rows(), [])
 
-    def test_altered_body_is_refused(self) -> None:
-        signed = json.dumps(self.days(self.yesterday, steps=5000)).encode()
-        sent = json.dumps(self.days(self.yesterday, steps=9000)).encode()
-        headers = self.phone.headers("POST", "/v1/days", signed, self.now)
-        status, reply = self.send("POST", "/v1/days", sent, headers)
-        self.assertEqual((status, reply["code"]), (401, "bad_signature"))
+    def test_altered_content_is_refused(self) -> None:
+        other = json.loads(self.envelope("/v2/days", self.days(self.yesterday, steps=9000)))
+        sent = self.envelope(
+            "/v2/days", self.days(self.yesterday, steps=5000), changes={"ct": other["ct"]}
+        )
+        status, reply = self.send("POST", "/v2/days", sent, {})
+        self.assertEqual((status, reply["code"]), (401, "unauthorized"))
         self.assertEqual(self.rows(), [])
 
     def test_replayed_request_is_refused(self) -> None:
-        body = json.dumps(self.days(self.yesterday, steps=5000)).encode()
-        headers = self.phone.headers("POST", "/v1/days", body, self.now)
-        self.assertEqual(self.send("POST", "/v1/days", body, headers)[0], 200)
-        status, reply = self.send("POST", "/v1/days", body, headers)
+        body = self.envelope("/v2/days", self.days(self.yesterday, steps=5000))
+        self.assertEqual(self.send("POST", "/v2/days", body, {})[0], 200)
+        status, reply = self.send("POST", "/v2/days", body, {})
         self.assertEqual((status, reply["code"]), (401, "replay"))
 
     def test_stale_request_is_refused(self) -> None:
-        body = json.dumps(self.days(self.yesterday, steps=5000)).encode()
-        headers = self.phone.headers("POST", "/v1/days", body, self.now)
+        body = self.envelope("/v2/days", self.days(self.yesterday, steps=5000))
         self.now += 301
-        status, reply = self.send("POST", "/v1/days", body, headers)
+        status, reply = self.send("POST", "/v2/days", body, {})
         self.assertEqual((status, reply["code"]), (401, "stale"))
         self.assertEqual(self.rows(), [])
 
     def test_revoked_key_is_refused(self) -> None:
         self.auth.revoke()
-        status, reply = self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000))
-        self.assertEqual((status, reply["code"]), (403, "unpaired"))
+        status, reply = self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000))
+        self.assertEqual((status, reply["code"]), (401, "unauthorized"))
 
     def test_date_outside_window_is_rejected_and_nothing_stored(self) -> None:
         future = (date.today() + timedelta(days=3)).isoformat()
         body = self.days(self.yesterday, steps=5000)
         body["days"].append({"date": future, "metrics": {"steps": 1}})
-        status, reply = self.call("POST", "/v1/days", body)
+        status, reply = self.call("POST", "/v2/days", body)
         self.assertEqual(status, 400)
         self.assertIn("window", reply["error"])
         self.assertEqual(self.rows(), [])
 
     def test_unknown_metric_is_rejected(self) -> None:
-        status, reply = self.call("POST", "/v1/days", self.days(self.yesterday, mood=3))
+        status, reply = self.call("POST", "/v2/days", self.days(self.yesterday, mood=3))
         self.assertEqual(status, 400)
         self.assertIn("unknown metric", reply["error"])
 
     def test_status_reports_counts_without_values(self) -> None:
-        status, empty = self.call("GET", "/v1/status")
+        status, empty = self.call("POST", "/v2/status")
         self.assertEqual(status, 200)
         self.assertEqual((empty["rows"], empty["last_date"]), (0, None))
-        self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000, sleep_total_min=420))
-        _, reply = self.call("GET", "/v1/status")
+        self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000, sleep_total_min=420))
+        _, reply = self.call("POST", "/v2/status")
         self.assertEqual(
             (reply["ok"], reply["rows"], reply["days"], reply["last_date"]),
             (True, 2, 1, self.yesterday),
@@ -186,7 +226,7 @@ class ServerTests(ServerCase):
 
     def test_unknown_path(self) -> None:
         self.assertEqual(self.call("GET", "/")[0], 404)
-        self.assertEqual(self.call("POST", "/v1/other", {})[0], 404)
+        self.assertEqual(self.call("POST", "/v2/other", {})[0], 404)
 
     def test_database_file_is_private(self) -> None:
         self.assertEqual(self.db_path.stat().st_mode & 0o777, 0o600)
@@ -195,51 +235,53 @@ class ServerTests(ServerCase):
 class UnpairedServerTests(ServerCase):
     paired = False
 
-    def pair_body(self, code: str, phone: Phone) -> bytes:
-        proof = pairing_proof(code, phone.public_key_b64)
-        request = {"schema": 1, "public_key": phone.public_key_b64, "name": "phone", "proof": proof}
-        return json.dumps(request).encode()
+    def pair_over_http(self, code: str) -> dict:
+        request = self.phone.pair_request(code)
+        status, reply = self.send("POST", "/v2/pair", json.dumps(request).encode(), {})
+        self.assertEqual(status, 200)
+        self.phone.accept(code, request, reply)
+        return reply
 
-    def test_unpaired_receiver_refuses_uploads_and_says_how_to_pair(self) -> None:
-        status, reply = self.call("POST", "/v1/days", self.days(self.yesterday, steps=5000))
-        self.assertEqual((status, reply["code"]), (403, "unpaired"))
-        self.assertIn("health_harbor_receiver pair", reply["error"])
+    def test_unpaired_receiver_refuses_uploads(self) -> None:
+        status, reply = self.call("POST", "/v2/days", self.days(self.yesterday, steps=5000))
+        self.assertEqual((status, reply["code"]), (401, "unauthorized"))
+        self.assertIn("paired", reply["error"])
         self.assertEqual(self.rows(), [])
 
     def test_pairing_over_http_then_upload(self) -> None:
         code = self.auth.start_pairing(self.now)
-        status, reply = self.send("POST", "/v1/pair", self.pair_body(code, self.phone), {})
-        self.assertEqual(status, 200)
+        reply = self.pair_over_http(code)
         self.assertEqual(reply["key_id"], self.phone.key_id)
-        self.assertEqual(
-            reply["confirm"], pairing_confirmation(code, reply["receiver_id"], self.phone.key_id)
-        )
-        self.phone.receiver_id = reply["receiver_id"]
-        self.assertEqual(self.call("POST", "/v1/days", self.days(self.yesterday, steps=1))[0], 200)
+        self.assertEqual(reply["receiver_id"], self.auth.receiver_id)
+        self.assertEqual(reply["tls_key_hash"], self.identity.tls_key_hash)
+        self.assertEqual(self.call("POST", FINISH_PATH, {})[1], {"ok": True, "paired": True})
+        self.assertEqual(self.call("POST", "/v2/days", self.days(self.yesterday, steps=1))[0], 200)
 
     def test_pairing_code_works_once(self) -> None:
         code = self.auth.start_pairing(self.now)
-        self.assertEqual(
-            self.send("POST", "/v1/pair", self.pair_body(code, self.phone), {})[0], 200
-        )
-        status, reply = self.send("POST", "/v1/pair", self.pair_body(code, Phone()), {})
-        self.assertEqual((status, reply["code"]), (403, "no_pairing"))
+        self.pair_over_http(code)
+        self.assertEqual(self.call("POST", FINISH_PATH, {})[0], 200)
+        request = Phone().pair_request(code)
+        status, reply = self.send("POST", "/v2/pair", json.dumps(request).encode(), {})
+        self.assertEqual((status, reply["code"]), (403, "pairing_refused"))
 
     def test_pairing_code_expires(self) -> None:
         code = self.auth.start_pairing(self.now)
         self.now += 301
-        status, reply = self.send("POST", "/v1/pair", self.pair_body(code, self.phone), {})
-        self.assertEqual((status, reply["code"]), (403, "pairing_expired"))
+        request = self.phone.pair_request(code)
+        status, reply = self.send("POST", "/v2/pair", json.dumps(request).encode(), {})
+        self.assertEqual((status, reply["code"]), (403, "pairing_refused"))
         self.assertEqual(self.auth.devices(), [])
 
     def test_pairing_without_a_code_or_with_a_bad_body(self) -> None:
-        status, reply = self.send("POST", "/v1/pair", self.pair_body("0" * 20, self.phone), {})
-        self.assertEqual((status, reply["code"]), (403, "no_pairing"))
+        request = self.phone.pair_request("0" * 20)
+        status, reply = self.send("POST", "/v2/pair", json.dumps(request).encode(), {})
+        self.assertEqual((status, reply["code"]), (403, "pairing_refused"))
         self.auth.start_pairing(self.now)
         for body in [b"not json", b"[]", b'{"schema":2}', b'{"schema":1}']:
             with self.subTest(body=body):
-                self.assertIn(self.send("POST", "/v1/pair", body, {})[0], (400, 401))
-        self.assertEqual(self.send("POST", "/v1/pair", b" " * 5000, {})[0], 413)
+                self.assertIn(self.send("POST", "/v2/pair", body, {})[0], (400, 401))
+        self.assertEqual(self.send("POST", "/v2/pair", b" " * 9000, {})[0], 413)
         self.assertEqual(self.auth.devices(), [])
 
 
@@ -248,21 +290,21 @@ class TailscaleIdentityTests(ServerCase):
 
     def test_signed_request_also_needs_the_allowed_login(self) -> None:
         body = self.days(self.yesterday, steps=5000)
-        status, reply = self.call("POST", "/v1/days", body)
+        status, reply = self.call("POST", "/v2/days", body)
         self.assertEqual((status, reply["code"]), (403, "identity"))
         wrong = {"Tailscale-User-Login": "guest@example.com"}
-        self.assertEqual(self.call("POST", "/v1/days", body, extra=wrong)[0], 403)
+        self.assertEqual(self.call("POST", "/v2/days", body, extra=wrong)[0], 403)
         right = {"Tailscale-User-Login": "owner@example.com"}
-        self.assertEqual(self.call("POST", "/v1/days", body, extra=right)[0], 200)
+        self.assertEqual(self.call("POST", "/v2/days", body, extra=right)[0], 200)
 
     def test_the_login_header_alone_is_not_enough(self) -> None:
         body = json.dumps(self.days(self.yesterday, steps=5000)).encode()
         headers = {"Tailscale-User-Login": "owner@example.com"}
-        status, reply = self.send("POST", "/v1/days", body, headers)
-        self.assertEqual((status, reply["code"]), (401, "unsigned"))
+        status, reply = self.send("POST", "/v2/days", body, headers)
+        self.assertEqual((status, reply["code"]), (401, "unauthorized"))
 
     def test_pairing_also_needs_the_allowed_login(self) -> None:
-        self.assertEqual(self.send("POST", "/v1/pair", b"{}", {})[0], 403)
+        self.assertEqual(self.send("POST", "/v2/pair", b"{}", {})[0], 403)
 
 
 if __name__ == "__main__":

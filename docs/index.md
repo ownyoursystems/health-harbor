@@ -13,13 +13,13 @@ Local-first Apple Health collector. Your daily totals, on your own computer.
 
 An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file.
 
-There is no cloud service, no account, no analytics and no third-party service in between. Uploads are signed by a key that never leaves the phone. There is no shared password or token.
+There is no cloud service, no account, no analytics and no third-party service in between. Uploads go over TLS to a key the phone remembers, are sealed for the receiver and are signed by two keys of the phone. There is no shared password or token.
 
 [Set up the receiver and the app](setup.md){ .md-button .md-button--primary }
 [Source on GitHub](https://github.com/ownyoursystems/health-harbor){ .md-button }
 
 !!! warning "Early and not audited"
-    The tests pass and the app runs end to end on a real iPhone with a paired receiver. Nobody independent has reviewed the code. Do not rely on it for anything important.
+    The tests pass. Version 2 of the protocol (TLS in the receiver, sealed uploads, two signatures) has run end to end from the iOS simulator to a receiver; it has not yet run on a real iPhone. Nobody independent has reviewed the code. Do not rely on it for anything important.
 
 <div class="hh-shots" markdown>
 ![Main screen](assets/01-main.jpg)
@@ -39,9 +39,9 @@ flowchart LR
     B --> C[Queue file]
   end
   subgraph computer [Your computer]
-    D[Receiver: verify signature, validate] --> E[(SQLite file)]
+    D[Receiver: verify signatures, open, validate] --> E[(SQLite file)]
   end
-  C -- signed request over your own network --> D
+  C -- sealed, signed request over TLS --> D
 ```
 
 - The phone starts every connection. The receiver never contacts the phone.
@@ -60,9 +60,13 @@ flowchart LR
 
     A small Python program with one dependency. It writes one SQLite table that any tool can read. See [Setup](setup.md).
 
-- **Signed uploads, no token**
+- **Sealed and signed uploads, no token**
 
-    Each request is signed with a key made inside the Secure Enclave of the phone. See [Security](security.md).
+    The receiver speaks TLS with its own key, pinned at pairing. Each upload is sealed for the receiver and signed with a P-256 and an ML-DSA-65 key of the phone; the receiver signs its answer. See [Security](security.md).
+
+- **Export to a file**
+
+    Daily totals for up to one year as CSV, Markdown or PDF, handed to the share sheet. No receiver needed. See [Setup](setup.md#export-to-a-file).
 
 - **Demo mode**
 
@@ -79,13 +83,13 @@ flowchart LR
 | [Data types](data-types.md) | Every supported type, its unit and what is not supported |
 | [Security](security.md) | What leaves the phone, the device key, known gaps |
 | [Apple limits](limits.md) | What iOS and HealthKit do not allow |
-| [Receiver API](api.md) | Endpoints, signature format and pairing |
+| [Receiver API](api.md) | Endpoints, sealed and signed requests, signed answers, pairing |
 | [Development](development.md) | Tests, layout and how to add a type |
 | [Privacy policy](PRIVACY.md) | What the app reads and where it goes |
 
 ## App Store
 
-The app is in the App Store as "Health Harbor Sync": <https://apps.apple.com/us/app/health-harbor-sync/id6849843018>
+Version 0.1 passed App Review on 2026-12-21. It is in the App Store as "Health Harbor Sync": [apps.apple.com/app/id6849843018](https://apps.apple.com/app/id6849843018).
 
 Health Harbor is not a medical device. It gives no medical advice, diagnosis or treatment.
 

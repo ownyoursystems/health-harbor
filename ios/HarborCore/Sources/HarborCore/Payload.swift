@@ -15,7 +15,7 @@ public struct DayEntry: Codable, Equatable, Sendable {
     }
 }
 
-/// Body of POST /v1/days. The same days sent twice give the same rows on the receiver.
+/// Content of POST /v2/days, before it is sealed. The same days sent twice give the same rows on the receiver.
 public struct DaysPayload: Codable, Equatable, Sendable {
     public static let schemaVersion = 1
     public static let defaultSource = "apple_health"

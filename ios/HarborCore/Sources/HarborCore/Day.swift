@@ -1,5 +1,15 @@
 import Foundation
 
+public extension Calendar {
+    /// The Gregorian calendar in the phone's time zone. Dates on the wire are Gregorian whatever
+    /// calendar the phone is set to, so a Buddhist or Japanese calendar setting must not shift the year.
+    static func harbor(timeZone: TimeZone = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+}
+
 /// A calendar day without a time, written as YYYY-MM-DD.
 public struct Day: Hashable, Comparable, Sendable, CustomStringConvertible {
     public let year: Int

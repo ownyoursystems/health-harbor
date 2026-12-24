@@ -8,7 +8,7 @@ Local-first Apple Health collector. Your daily totals, on your own computer.
 
 An iPhone app reads the Apple Health types you select, turns them into daily totals on the phone, and sends them to a receiver that you run on your own computer. The receiver stores them in a SQLite file. There is no cloud service, no account, no analytics and no third-party service in between. Uploads are signed by a key that never leaves the phone.
 
-**Documentation: <https://tanya-ok.github.io/health-harbor/>**
+**Documentation: <https://ownyoursystems.github.io/health-harbor/>**
 
 <p align="center">
   <img src="docs/assets/01-main.jpg" width="230" alt="Main screen">
@@ -18,9 +18,9 @@ An iPhone app reads the Apple Health types you select, turns them into daily tot
 
 ## Status
 
-Early and not audited. The tests pass and the app runs end to end on a real iPhone with a paired receiver. Nobody independent has reviewed the code. Do not rely on it for anything important.
+Early and not audited. The tests pass. Version 2 of the protocol (TLS in the receiver, sealed uploads, two signatures) has run end to end from the iOS simulator to a receiver; it has not yet run on a real iPhone. Nobody independent has reviewed the code. Do not rely on it for anything important.
 
-The app is in the App Store as "Health Harbor Sync": <https://apps.apple.com/us/app/health-harbor-sync/id6849843018>
+Version 0.1 passed App Review on 2026-12-21. It is in the App Store as "Health Harbor Sync": [apps.apple.com/app/id6849843018](https://apps.apple.com/app/id6849843018).
 
 ## Quick start
 
@@ -39,7 +39,7 @@ Pair the phone, in a second terminal:
 .venv/bin/python -m health_harbor_receiver pair --db ~/health-harbor/health.db
 ```
 
-The receiver speaks plain HTTP. Put an HTTPS proxy or a VPN between the phone and the receiver. The app, the network options and every step are in [Setup](docs/setup.md).
+It prints a one-time code and a QR code. In the app open Settings and tap "Scan QR code", or type `https://<this computer>:8787` and the code by hand. The receiver speaks TLS 1.3 with its own key, which the phone remembers at pairing. No proxy, VPN or certificate authority is needed; the options for those are in [Setup](docs/setup.md). The app needs iOS 26.
 
 ## Documentation
 
@@ -49,8 +49,9 @@ The receiver speaks plain HTTP. Put an HTTPS proxy or a VPN between the phone an
 | [Architecture](docs/architecture.md) | Components, data locations, pairing and upload diagrams |
 | [Data types](docs/data-types.md) | Every supported type, its unit and what is not supported |
 | [Security](docs/security.md) | What leaves the phone, the device key, known gaps |
+| [Security policy](SECURITY.md) | How to report a vulnerability |
 | [Apple limits](docs/limits.md) | What iOS and HealthKit do not allow |
-| [Receiver API](docs/api.md) | Endpoints, signature format and pairing |
+| [Receiver API](docs/api.md) | Endpoints, sealed and signed requests, signed answers, pairing |
 | [Development](docs/development.md) | Tests, layout and how to add a type |
 | [Privacy policy](docs/PRIVACY.md) | What the app reads and where it goes |
 

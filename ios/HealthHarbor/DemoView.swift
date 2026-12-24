@@ -43,7 +43,7 @@ final class DemoModel {
         isRunning = true
         defer { isRunning = false }
         await transport.reset()
-        let calendar = Calendar.current
+        let calendar = Calendar.harbor()
         let report = await engine.run(today: Day(date: Date(), calendar: calendar), calendar: calendar)
         days = await transport.days
         if let error = report.sendError {
@@ -88,6 +88,12 @@ struct DemoView: View {
                     }
                 } footer: {
                     Text("The real request body is {\"days\": [the days below], \"schema\": 1, \"source\": \"apple_health\"}.")
+                }
+
+                Section {
+                    NavigationLink("Export sample data to a file") {
+                        ExportView { .demo }
+                    }
                 }
 
                 ForEach(model.days, id: \.date) { entry in

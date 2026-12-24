@@ -1,0 +1,8 @@
+# False positives of the generic-api-key rule. None of these lines holds a secret.
+# A Swift type name, not a key:
+ios/HarborCore/Sources/HarborCore/RequestSigning.swift:generic-api-key:20
+# The name of a Keychain service, not a key:
+ios/HealthHarbor/SettingsStore.swift:generic-api-key:11
+# Synthetic test vectors, the hash of a throwaway public key:
+ios/HarborCore/Tests/HarborCoreTests/Vectors/protocol-v2.json:generic-api-key:30
+receiver/tests/vectors/protocol-v2.json:generic-api-key:30

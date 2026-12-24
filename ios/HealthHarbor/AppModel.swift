@@ -34,9 +34,15 @@ final class AppModel {
 
     init() {
         let settings = settings
-        DeviceKey.removeOldToken()
+        DeviceKey.removeOldItems()
         health = HealthKitSource { settings.selectedTypeIDs }
-        engine = SyncEngine(source: health, transport: ReceiverTransport(settings: settings), queueFile: Self.queueFile())
+        let queueFile = Self.queueFile()
+        engine = SyncEngine(source: health, transport: ReceiverTransport(settings: settings), queueFile: queueFile)
+        if queueFile == nil {
+            lastMessage = "The folder for waiting days could not be kept out of device backups. Days that are not delivered are held in memory only and are lost when the app closes."
+        } else if settings.needsNewPairing {
+            lastMessage = "This version needs a new pairing. Update the receiver, then pair again in Settings."
+        }
         selection = settings.selectedTypeIDs.intersection(Catalog.shared.allIDs)
         lastSuccess = settings.lastSuccess
         isConfigured = settings.isConfigured
@@ -49,13 +55,19 @@ final class AppModel {
         await foreground()
     }
 
-    /// The queue holds health values, so its folder is kept out of device backups.
-    private static func queueFile() -> URL {
+    /// The queue holds health values, so its folder is kept out of device backups. When that cannot be
+    /// arranged there is no queue file: nil keeps the waiting days in memory, where no backup finds them.
+    private static func queueFile() -> URL? {
         var folder = URL.applicationSupportDirectory.appending(path: "HealthHarbor", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try folder.setResourceValues(values)
+            guard try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else { return nil }
+        } catch {
+            return nil
+        }
         return folder.appending(path: "queue.json")
     }
 
@@ -102,7 +114,7 @@ final class AppModel {
         lastAttempt = Date()
         await engine.keepOnly(metrics: catalog.metricNames(selected: selection))
 
-        let calendar = Calendar.current
+        let calendar = Calendar.harbor()
         let report = await engine.run(today: Day(date: Date(), calendar: calendar), calendar: calendar)
         apply(report)
     }
@@ -145,6 +157,8 @@ final class AppModel {
 
         if let error = report.sendError {
             lastMessage = "Not sent, \(report.waiting) day(s) waiting: \(error)"
+        } else if let error = report.rejectionError {
+            lastMessage = "Sent \(report.sent) day(s). \(report.rejected) day(s) were not accepted and left the queue: \(error)"
         } else if let error = report.readError {
             lastMessage = "Could not read Apple Health: \(error)"
         } else if report.sent > 0 {

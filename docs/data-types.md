@@ -1,6 +1,6 @@
 # Data types
 
-Only the types you select are collected. The app starts with four types switched on (steps, resting heart rate, HRV, sleep). On the "Choose data types" screen you can switch each type on or off, a whole group at once, or all and none. The app asks Apple Health for read access to the selected types only.
+Only the types you select are collected. The app starts with four types switched on (steps, resting heart rate, HRV, sleep). On the "Choose data types" screen you can switch each type on or off, a whole group at once, or all and none, and a search field at the top finds a type by its name or its group. The main screen shows the selected types as one line, "Last 7 days", with the number of types that returned data; tap it to see each type. The app asks Apple Health for read access to the selected types only.
 
 The catalog has 82 types that give 91 daily metrics. It is defined once, in `metrics.json`, which both the app and the receiver read.
 

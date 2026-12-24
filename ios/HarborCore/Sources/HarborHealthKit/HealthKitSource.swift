@@ -52,7 +52,7 @@ public enum HealthKitMapping {
 }
 
 /// Reads daily aggregates from Apple Health for the selected catalog types. Read only: it never asks to write.
-public struct HealthKitSource: HealthSource, @unchecked Sendable {
+public struct HealthKitSource: ReportingHealthSource, @unchecked Sendable {
     private let store = HKHealthStore()
     private let catalog: Catalog
     private let selection: @Sendable () -> Set<String>
@@ -80,13 +80,20 @@ public struct HealthKitSource: HealthSource, @unchecked Sendable {
         try await store.requestAuthorization(toShare: [], read: read)
     }
 
+    /// A type whose read fails is skipped, so one broken type does not stop a sync.
     public func summaries(for days: [Day]) async throws -> [DaySummary] {
+        try await read(days).summaries
+    }
+
+    /// The same read, with the ids of the types that failed.
+    public func read(_ days: [Day]) async throws -> SourceRead {
         guard isAvailable else { throw HealthSourceError.unavailable }
         let days = days.sorted()
-        guard !days.isEmpty else { return [] }
-        let calendar = Calendar.current
+        guard !days.isEmpty else { return SourceRead(summaries: []) }
+        let calendar = Calendar.harbor()
 
         var parts: [[Day: [Metric: Double]]] = []
+        var failed = Set<String>()
         for type in catalog.types(selected: selection()) {
             do {
                 parts.append(try await read(type, days: days, calendar: calendar))
@@ -94,11 +101,11 @@ public struct HealthKitSource: HealthSource, @unchecked Sendable {
                 // The phone is locked: nothing can be read, so the whole run reports it.
                 throw error
             } catch {
-                // Not asked yet, no data, or not available on this device: the type is skipped.
-                continue
+                // The type is skipped and reported. No data and an unknown type do not come here: they give nothing.
+                failed.insert(type.id)
             }
         }
-        return DaySummary.merge(days: days, parts)
+        return SourceRead(summaries: DaySummary.merge(days: days, parts), failedTypeIDs: failed)
     }
 
     private func read(_ type: CatalogType, days: [Day], calendar: Calendar) async throws -> [Day: [Metric: Double]] {

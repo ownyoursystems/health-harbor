@@ -5,6 +5,7 @@ struct ContentView: View {
     let model: AppModel
     @State private var showSettings = false
     @State private var showDemo = false
+    @State private var showTypes = false
 
     var body: some View {
         if model.hasAgreed {
@@ -47,26 +48,36 @@ struct ContentView: View {
                     if !model.healthAvailable {
                         Label("Apple Health is not available on this device.", systemImage: "exclamationmark.triangle")
                     }
-                    NavigationLink("Choose data types") {
+                    NavigationLink {
                         TypeSelectionView(model: model)
+                    } label: {
+                        LabeledContent("Choose data types", value: "\(model.selectedTypes.count) selected")
                     }
                     if model.needsPermissionRequest && model.healthAvailable {
                         Button("Allow reading in Apple Health") {
                             Task { await model.requestAccess() }
                         }
                     }
-                    ForEach(model.selectedTypes) { type in
-                        AccessRow(type: type, access: model.access[type.id] ?? .notChecked)
-                    }
                     if model.selectedTypes.isEmpty {
                         Text("No data types are selected.").foregroundStyle(.secondary)
+                    } else {
+                        DisclosureGroup(isExpanded: $showTypes) {
+                            ForEach(model.selectedTypes) { type in
+                                AccessRow(type: type, access: model.access[type.id] ?? .notChecked)
+                            }
+                        } label: {
+                            LabeledContent("Last 7 days", value: typeSummary)
+                        }
                     }
                 }
 
                 Section {
+                    NavigationLink("Export to a file") {
+                        ExportView { .health(syncSelection: model.selection) }
+                    }
                     Button("Try with sample data", systemImage: "testtube.2") { showDemo = true }
                 } footer: {
-                    Text("Demo mode shows how a sync works with built-in sample values. It needs no Apple Health access and no receiver.")
+                    Text("Export writes daily totals for a period you choose to a CSV, Markdown or PDF file. Sample data shows how a sync works without Apple Health access and without a receiver.")
                 }
 
                 Section {
@@ -86,6 +97,17 @@ struct ContentView: View {
                 SettingsView(onForget: { await model.discardQueue() })
             }
         }
+    }
+}
+
+extension ContentView {
+    /// One line for the folded list of types: how many of the selected ones returned data.
+    fileprivate var typeSummary: String {
+        let states = model.selectedTypes.map { model.access[$0.id] ?? .notChecked }
+        let withData = states.count { if case .hasData = $0 { true } else { false } }
+        if states.allSatisfy({ $0 == .notAsked }) { return "Not asked yet" }
+        if states.allSatisfy({ $0 == .notChecked }) { return "Not checked yet" }
+        return "\(withData) of \(states.count) types have data"
     }
 }
 

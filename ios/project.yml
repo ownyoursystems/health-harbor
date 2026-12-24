@@ -1,7 +1,7 @@
 name: HealthHarbor
 options:
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 packages:
   HarborCore:
@@ -42,14 +42,12 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
-        NSHealthShareUsageDescription: Health Harbor reads the Health data types you select and sends daily totals only to the receiver address you enter.
+        NSHealthShareUsageDescription: Health Harbor reads the Health data types you select and sends daily totals to the receiver address you enter or writes them to a file you export.
         NSHealthUpdateUsageDescription: Health Harbor never writes to Apple Health. The App Store requires this text for every app that uses HealthKit.
         NSFaceIDUsageDescription: Health Harbor asks for Face ID before pairing with a receiver or changing its address.
+        NSCameraUsageDescription: Health Harbor uses the camera only to read the pairing QR code shown by your receiver. No picture is kept or sent.
         NSLocalNetworkUsageDescription: Health Harbor sends daily totals to the receiver on your own computer.
         HarborPrivacyPolicyURL: $(PRIVACY_POLICY_URL)
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
-        NSAppTransportSecurity:
-          # Plain http is allowed for local addresses only. Everything else needs https.
-          NSAllowsLocalNetworking: true

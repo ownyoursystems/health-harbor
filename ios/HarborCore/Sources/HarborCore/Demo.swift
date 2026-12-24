@@ -57,7 +57,7 @@ extension DayEntry {
 }
 
 /// Bundled sample values for demo mode. Needs no Apple Health. Types without a sample give no data.
-public struct DemoSource: HealthSource {
+public struct DemoSource: ReportingHealthSource {
     private let catalog: Catalog
     private let selection: @Sendable () -> Set<String>
 
@@ -84,6 +84,11 @@ public struct DemoSource: HealthSource {
     public init(catalog: Catalog = .shared, selection: @escaping @Sendable () -> Set<String>) {
         self.catalog = catalog
         self.selection = selection
+    }
+
+    /// Sample values never fail to read.
+    public func read(_ days: [Day]) async throws -> SourceRead {
+        SourceRead(summaries: try await summaries(for: days))
     }
 
     public func summaries(for days: [Day]) async throws -> [DaySummary] {
