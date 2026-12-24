@@ -144,6 +144,7 @@ class TLSCase(unittest.TestCase):
         if context is None:
             # Like the app: the certificate is not checked against any authority, only its key.
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            context.minimum_version = ssl.TLSVersion.TLSv1_3
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
         raw = socket.create_connection(("127.0.0.1", self.port), timeout=5)
@@ -171,13 +172,16 @@ class TLSTests(TLSCase):
         self.assertTrue(reply.startswith(b"HTTP/1.0 404"), reply[:40])
 
     def test_certificate_is_not_trusted_by_default(self) -> None:
+        context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
         with self.assertRaises(ssl.SSLCertVerificationError):
-            self.connect(ssl.create_default_context())
+            self.connect(context)
 
     def test_tls12_is_refused(self) -> None:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.maximum_version = ssl.TLSVersion.TLSv1_2
         with self.assertRaises(ssl.SSLError):
             self.connect(context)
@@ -221,6 +225,7 @@ class SlowHandshakeTests(TLSCase):
     ) -> tuple[ssl.SSLObject, ssl.MemoryBIO, ssl.MemoryBIO]:
         """Start a handshake by hand and send its first message a few bytes at a time."""
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()

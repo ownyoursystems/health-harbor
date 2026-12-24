@@ -349,6 +349,10 @@ class ConnectionCapTests(RawClientCase):
         for _ in range(4):
             status, headers, reply = self.read_reply(self.connect())
             self.assertEqual((status, reply["code"], headers["Retry-After"]), (503, "busy", "1"))
+        # The server counts a refusal after it has sent the reply.
+        deadline = time.monotonic() + 5
+        while self.server.refused_connections < 4 and time.monotonic() < deadline:
+            time.sleep(0.01)
         self.assertEqual(self.server.refused_connections, 4)
         self.assertEqual(self.server.slots.open, 3)
 
